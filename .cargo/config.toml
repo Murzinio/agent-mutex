@@ -1,0 +1,2 @@
+[env]
+AGENTMUTEX_TEST_ROOT = { value = "target/agentmutex-test-root", relative = true, force = true }

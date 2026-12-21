@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="560" viewBox="0 0 1000 560" role="img" aria-labelledby="title desc">
+<title id="title">AgentMutex workflow</title><desc id="desc">Clients enter a shared FIFO queue, acquire one exclusive lease, run tests and release it for the next ticket.</desc>
+<style>text{font-family:Segoe UI,system-ui,sans-serif;fill:#14263d;font-size:16px}.small{font-size:14px;fill:#42566e}.head{font-size:20px;font-weight:600}.label{font-weight:600}.card{fill:#ffffff;stroke:#9aabbe;stroke-width:1.5}.arrow{fill:none;stroke:#9aabbe;stroke-width:2.5}</style>
+<rect width="1000" height="560" rx="18" fill="#f4f7fb"/>
+<text x="30" y="42" class="head">One PC, one test at a time</text><text x="30" y="66" class="small">A shared line for agents and people</text>
+<rect x="25" y="93" width="220" height="307" rx="14" class="card"/><text x="42" y="122" class="head">1  Request</text>
+<text x="42" y="159" class="label">AI agent · PowerShell</text><text x="42" y="183" class="small">Invoke-AgentMutex.ps1</text><text x="42" y="203" class="small">-Run { ... }</text>
+<text x="42" y="245" class="label">AI agent · Rust CLI</text><text x="42" y="269" class="small">agentmutex run</text>
+<text x="42" y="311" class="label">Person · tray window</text><text x="42" y="335" class="small">Lock for me /</text><text x="42" y="355" class="small">Lock when free</text>
+<path d="M245 243h25m-7-7 7 7-7 7" class="arrow"/>
+<rect x="275" y="93" width="210" height="307" rx="14" class="card"/><text x="292" y="122" class="head">2  FIFO queue</text><text x="292" y="148" class="small">One line for everyone</text>
+<rect x="291" y="165" width="178" height="61" rx="9" fill="#fff1c9"/><text x="303" y="188" fill="#795000" style="fill:#795000;font-weight:600">1  Test A</text><text x="303" y="210" class="small">PID 1200 · 10:02</text>
+<rect x="291" y="235" width="178" height="61" rx="9" fill="#fff1c9"/><text x="303" y="258" style="fill:#795000;font-weight:600">2  Test B</text><text x="303" y="280" class="small">PID 1201 · 10:03</text><text x="292" y="335" class="small">Timeout or cancel:</text><text x="292" y="355" class="small">ticket leaves the line</text>
+<path d="M485 243h25m-7-7 7 7-7 7" class="arrow"/>
+<rect x="515" y="93" width="220" height="307" rx="14" class="card"/><text x="532" y="122" class="head">3  Exclusive lease</text><rect x="531" y="142" width="188" height="70" rx="9" fill="#fce8e7"/><text x="544" y="168" style="fill:#9a2424;font-weight:600">■ In use</text><text x="544" y="192">Owner: Test C</text><text x="532" y="246" class="label">Inside the lock</text><text x="532" y="270" class="small">Game, GPU test, capture,</text><text x="532" y="290" class="small">window-focus input test</text><text x="532" y="330" class="label">Outside the lock</text><text x="532" y="354" class="small">Builds, CPU work, analysis</text>
+<path d="M735 243h25m-7-7 7 7-7 7" class="arrow"/>
+<rect x="765" y="93" width="210" height="307" rx="14" class="card"/><text x="782" y="122" class="head">4  Release</text><text x="782" y="162">Block returns or</text><text x="782" y="184">process dies</text><text x="782" y="215" class="small">Windows frees the</text><text x="782" y="235" class="small">lock file handle</text><text x="782" y="285" class="label">Next ticket admitted</text><text x="782" y="312" class="small">when the lease is free</text>
+<text x="30" y="443" class="label">Status legend</text><text x="30" y="476" style="fill:#17623c">● Available</text><text x="190" y="476" style="fill:#9a2424">■ In use</text><text x="330" y="476" style="fill:#795000">● Waiting</text><text x="480" y="476" style="fill:#174c95">◆ Locked for you</text>
+<text x="30" y="526" class="label">Cooperative lock: every participant must use it.</text></svg>

@@ -1,0 +1,11 @@
+[package]
+name = "agentmutex"
+version = "1.0.0"
+edition = "2024"
+license.workspace = true
+
+[dependencies]
+agentmutex-core = { path = "../core" }
+clap = { version = "4", features = ["derive", "env"] }
+serde_json = "1"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_Security", "Win32_System_Console"] }

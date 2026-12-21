@@ -1,0 +1,89 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions: {}
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check release versions
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $versions = @(
+            (Select-String -Path crates/cli/Cargo.toml -Pattern '^version = "([^"" ]+)"').Matches.Groups[1].Value
+            (Select-String -Path ui/src-tauri/Cargo.toml -Pattern '^version = "([^"" ]+)"').Matches.Groups[1].Value
+            (Get-Content ui/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+            (Get-Content ui/package.json -Raw | ConvertFrom-Json).version
+          )
+          if ($versions.Count -ne 4 -or @($versions | Where-Object { "v$_" -cne $env:RELEASE_TAG }).Count) { throw "Release tag does not match all package versions" }
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci
+        working-directory: ui
+      - run: npm run check
+        working-directory: ui
+      - run: npm test
+        working-directory: ui
+      - run: npm run build
+        working-directory: ui
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - run: pwsh -NoProfile -File tests/conformance/Test-Conformance.ps1
+      - run: cargo build --locked -p agentmutex
+      - run: pwsh -NoProfile -File tests/interop/Test-Interop.ps1
+      - run: pwsh -NoProfile -File scripts/Test-PersonalData.ps1
+        env:
+          AGENTMUTEX_OWNER_HANDLE: ${{ github.repository_owner }}
+      - run: cargo install cargo-about --version 0.9.3 --locked --features cli
+      - run: cargo fetch --locked
+      - name: Check third-party notices
+        shell: pwsh
+        run: |
+          $env:AGENTMUTEX_NOTICE_MODULES = Join-Path $PWD 'target/frontend-modules.json'
+          npm --prefix ui run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/Generate-Notices.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --exit-code -- THIRD-PARTY-NOTICES.md
+          if ($LASTEXITCODE -ne 0) { throw 'Third-party notices are stale' }
+      - run: cargo install tauri-cli --version 2.13.1 --locked
+      - run: pwsh -NoProfile -File scripts/Build-Release.ps1 -Tag $env:RELEASE_TAG
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-files
+          path: |
+            dist-release/*.zip
+            dist-release/SHA256SUMS.txt
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-files
+          path: dist-release
+      - run: gh release create $env:RELEASE_TAG (Get-ChildItem dist-release/*.zip).FullName dist-release/SHA256SUMS.txt --draft --generate-notes --repo $env:GITHUB_REPOSITORY
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
