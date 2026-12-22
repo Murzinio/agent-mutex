@@ -8,11 +8,14 @@ use std::{
 };
 use windows_sys::Win32::System::Threading::DETACHED_PROCESS;
 static NEXT: AtomicU64 = AtomicU64::new(0);
-struct Fixture {
+struct Fixture
+{
     root: PathBuf,
 }
-impl Fixture {
-    fn new() -> Self {
+impl Fixture
+{
+    fn new() -> Self
+    {
         let base = std::env::var_os("AGENTMUTEX_TEST_ROOT")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);
@@ -28,7 +31,8 @@ impl Fixture {
         fs::create_dir(&root).unwrap();
         Self { root }
     }
-    fn cmd(&self) -> Command {
+    fn cmd(&self) -> Command
+    {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_agentmutex"));
         cmd.env("AGENTMUTEX_TEST_ROOT", &self.root);
         cmd.arg("--lock-path")
@@ -38,13 +42,16 @@ impl Fixture {
         cmd
     }
 }
-impl Drop for Fixture {
-    fn drop(&mut self) {
+impl Drop for Fixture
+{
+    fn drop(&mut self)
+    {
         fs::remove_dir_all(&self.root).unwrap();
     }
 }
 #[test]
-fn status_run_and_exit_code() {
+fn status_run_and_exit_code()
+{
     let f = Fixture::new();
     let status = f.cmd().arg("status").output().unwrap();
     assert_eq!(String::from_utf8_lossy(&status.stdout).trim(), "FREE");
@@ -59,7 +66,8 @@ fn status_run_and_exit_code() {
     assert!(f.cmd().arg("status").status().unwrap().success());
 }
 #[test]
-fn run_without_a_console_propagates_exit_code() {
+fn run_without_a_console_propagates_exit_code()
+{
     let f = Fixture::new();
     let child = f
         .cmd()
@@ -73,7 +81,8 @@ fn run_without_a_console_propagates_exit_code() {
 }
 
 #[test]
-fn busy_and_timeout() {
+fn busy_and_timeout()
+{
     let f = Fixture::new();
     let marker = f.root.join("ready");
     let release = f.root.join("release");
@@ -95,7 +104,8 @@ fn busy_and_timeout() {
         .spawn()
         .unwrap();
     let deadline = std::time::Instant::now() + Duration::from_secs(8);
-    while !marker.exists() {
+    while !marker.exists()
+    {
         assert!(std::time::Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -112,7 +122,8 @@ fn busy_and_timeout() {
     holder.wait().unwrap();
 }
 #[test]
-fn pwsh_on_path_propagates_exit_code_and_drains_descendant() {
+fn pwsh_on_path_propagates_exit_code_and_drains_descendant()
+{
     let f = Fixture::new();
     let marker = f.root.join("pid");
     let script = format!(
@@ -146,7 +157,8 @@ fn pwsh_on_path_propagates_exit_code_and_drains_descendant() {
 }
 
 #[test]
-fn test_mode_rejects_default_paths() {
+fn test_mode_rejects_default_paths()
+{
     let output = Command::new(env!("CARGO_BIN_EXE_agentmutex"))
         .env("AGENTMUTEX_TEST_ROOT", std::env::temp_dir())
         .env_remove("AGENTMUTEX_LOCK_PATH")
@@ -159,7 +171,8 @@ fn test_mode_rejects_default_paths() {
 }
 
 #[test]
-fn missing_helper_and_partial_overrides_fail() {
+fn missing_helper_and_partial_overrides_fail()
+{
     let f = Fixture::new();
     let copy = f.root.join("agentmutex.exe");
     fs::copy(env!("CARGO_BIN_EXE_agentmutex"), &copy).unwrap();
@@ -175,7 +188,8 @@ fn missing_helper_and_partial_overrides_fail() {
     let missing = base().arg("status").output().unwrap();
     assert_eq!(missing.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&missing.stderr).contains("helper not found"));
-    for flag in ["--lock-path", "--queue-dir"] {
+    for flag in ["--lock-path", "--queue-dir"]
+    {
         let output = base()
             .arg(flag)
             .arg(f.root.join("override"))
@@ -198,13 +212,15 @@ fn missing_helper_and_partial_overrides_fail() {
 }
 
 #[test]
-fn fixture_root_rejects_outside_paths() {
+fn fixture_root_rejects_outside_paths()
+{
     let f = Fixture::new();
     let other = Fixture::new();
     for (lock, queue) in [
         (other.root.join("lock"), f.root.join("queue")),
         (f.root.join("lock"), other.root.join("queue")),
-    ] {
+    ]
+    {
         let output = Command::new(env!("CARGO_BIN_EXE_agentmutex"))
             .env("AGENTMUTEX_TEST_ROOT", &f.root)
             .env("AGENTMUTEX_TESTING", "0")
@@ -221,7 +237,8 @@ fn fixture_root_rejects_outside_paths() {
 }
 
 #[test]
-fn redirected_output_reaches_caller() {
+fn redirected_output_reaches_caller()
+{
     let f = Fixture::new();
     use std::{io::Write, process::Stdio};
     let mut child = f

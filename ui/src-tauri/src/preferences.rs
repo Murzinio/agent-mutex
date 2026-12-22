@@ -1,20 +1,25 @@
 use serde::{Deserialize, Serialize};
 use std::{io::Write, path::Path};
 #[derive(Clone, Serialize, Deserialize)]
-pub struct Preferences {
+pub struct Preferences
+{
     pub topmost: bool,
     pub notify: bool,
 }
-impl Default for Preferences {
-    fn default() -> Self {
+impl Default for Preferences
+{
+    fn default() -> Self
+    {
         Self {
             topmost: false,
             notify: true,
         }
     }
 }
-pub fn load(path: &Path) -> Result<Preferences, String> {
-    match std::fs::read(path) {
+pub fn load(path: &Path) -> Result<Preferences, String>
+{
+    match std::fs::read(path)
+    {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| {
             format!("Could not read preferences; current settings remain active: {e}")
         }),
@@ -24,7 +29,8 @@ pub fn load(path: &Path) -> Result<Preferences, String> {
         )),
     }
 }
-pub fn save(path: &Path, prefs: &Preferences) -> Result<(), String> {
+pub fn save(path: &Path, prefs: &Preferences) -> Result<(), String>
+{
     let parent = path.parent().ok_or("Invalid preferences path")?;
     std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
@@ -41,10 +47,12 @@ pub fn save(path: &Path, prefs: &Preferences) -> Result<(), String> {
     Ok(())
 }
 #[cfg(test)]
-mod tests {
+mod tests
+{
     use super::*;
     #[test]
-    fn atomic_save_and_parse_error() {
+    fn atomic_save_and_parse_error()
+    {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("prefs.json");
         save(

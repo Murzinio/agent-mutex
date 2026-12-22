@@ -2,19 +2,25 @@
 # Keep the shortcut entry point small so even a parse error in the UI is recorded.
 $ErrorActionPreference = 'Stop'
 $lockLauncherHandlesErrors = $true
-try {
+try
+{
     & "$PSScriptRoot/Reserve-PC.ps1"
-} catch {
+}
+catch
+{
     $failure = $_
     $folder = Join-Path $env:LOCALAPPDATA 'AgentMutex'
     $log = Join-Path $folder 'errors.log'
-    try {
+    try
+    {
         [void][IO.Directory]::CreateDirectory($folder)
         $entry = "$(Get-Date -Format o) PID $PID PowerShell $($PSVersionTable.PSVersion)" +
-            "`n$($failure.Exception)`n$($failure.ScriptStackTrace)`n"
+        "`n$($failure.Exception)`n$($failure.ScriptStackTrace)`n"
         [IO.File]::AppendAllText($log, $entry)
         $detail = "Details in $log"
-    } catch {
+    }
+    catch
+    {
         $detail = "Could not write $log. $($_.Exception.Message)"
     }
     Add-Type -AssemblyName PresentationFramework

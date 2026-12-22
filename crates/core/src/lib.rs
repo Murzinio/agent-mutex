@@ -13,15 +13,19 @@ use std::{
 compile_error!("AgentMutex currently supports Windows only");
 
 #[cfg(windows)]
-mod platform {
+mod platform
+{
     use super::*;
     use std::os::windows::fs::OpenOptionsExt;
-    pub trait Sharing {
+    pub trait Sharing
+    {
         fn open(path: &Path, create: bool, exclusive_create: bool, share: u32) -> io::Result<File>;
     }
     pub struct Windows;
-    impl Sharing for Windows {
-        fn open(path: &Path, create: bool, exclusive_create: bool, share: u32) -> io::Result<File> {
+    impl Sharing for Windows
+    {
+        fn open(path: &Path, create: bool, exclusive_create: bool, share: u32) -> io::Result<File>
+        {
             OpenOptions::new()
                 .read(true)
                 .write(true)
@@ -35,36 +39,43 @@ mod platform {
 use platform::{Sharing, Windows};
 
 #[derive(Debug, Clone)]
-pub struct Settings {
+pub struct Settings
+{
     pub lock_path: PathBuf,
     pub queue_dir: PathBuf,
 }
-impl Settings {
-    pub fn new(lock_path: PathBuf, queue_dir: PathBuf) -> Self {
+impl Settings
+{
+    pub fn new(lock_path: PathBuf, queue_dir: PathBuf) -> Self
+    {
         Self {
             lock_path,
             queue_dir,
         }
     }
     /// Resolve legacy defaults only for explicitly non-test application use.
-    pub fn legacy() -> io::Result<Self> {
+    pub fn legacy() -> io::Result<Self>
+    {
         #[cfg(test)]
         panic!("tests must provide isolated lock and queue paths");
         #[cfg(not(test))]
         {
-            if std::env::var_os("AGENTMUTEX_TEST_ROOT").is_some() {
+            if std::env::var_os("AGENTMUTEX_TEST_ROOT").is_some()
+            {
                 return Err(io::Error::other(
                     "tests must provide isolated lock and queue paths",
                 ));
             }
-            let dir = match std::env::var_os("AGENTMUTEX_INSTALL_DIR") {
+            let dir = match std::env::var_os("AGENTMUTEX_INSTALL_DIR")
+            {
                 Some(dir) => PathBuf::from(dir),
                 None => std::env::current_exe()?
                     .parent()
                     .ok_or_else(|| io::Error::other("executable has no parent"))?
                     .to_path_buf(),
             };
-            if !dir.join("Invoke-AgentMutex.ps1").is_file() {
+            if !dir.join("Invoke-AgentMutex.ps1").is_file()
+            {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     "helper not found in installation directory; set AGENTMUTEX_INSTALL_DIR",
@@ -78,11 +89,14 @@ impl Settings {
             ))
         }
     }
-    fn prepare(&self) -> io::Result<()> {
-        if let Some(root) = std::env::var_os("AGENTMUTEX_TEST_ROOT") {
+    fn prepare(&self) -> io::Result<()>
+    {
+        if let Some(root) = std::env::var_os("AGENTMUTEX_TEST_ROOT")
+        {
             let root = fs::canonicalize(root)
                 .map_err(|e| io::Error::other(format!("invalid test root: {e}")))?;
-            for path in [&self.lock_path, &self.queue_dir] {
+            for path in [&self.lock_path, &self.queue_dir]
+            {
                 if path
                     .components()
                     .any(|c| matches!(c, std::path::Component::ParentDir))
@@ -92,13 +106,15 @@ impl Settings {
                     ));
                 }
                 let mut ancestor = path.as_path();
-                while !ancestor.exists() {
+                while !ancestor.exists()
+                {
                     ancestor = ancestor
                         .parent()
                         .ok_or_else(|| io::Error::other("invalid test path"))?;
                 }
                 let resolved = fs::canonicalize(ancestor)?;
-                if !resolved.starts_with(&root) {
+                if !resolved.starts_with(&root)
+                {
                     return Err(io::Error::other(
                         "test path is outside AGENTMUTEX_TEST_ROOT",
                     ));
@@ -110,14 +126,16 @@ impl Settings {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Label {
+pub struct Label
+{
     pub owner: String,
     pub pid: u32,
     pub started_utc: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct TicketLabel {
+pub struct TicketLabel
+{
     pub id: String,
     pub seq: u64,
     pub owner: String,
@@ -125,65 +143,82 @@ pub struct TicketLabel {
     pub queued_utc: String,
 }
 #[derive(Debug)]
-pub enum Status {
+pub enum Status
+{
     Free,
     Busy(String),
 }
 #[derive(Debug)]
-pub enum Acquire {
+pub enum Acquire
+{
     Acquired(Lease),
     Busy(String),
     Cancelled,
 }
 #[derive(Debug)]
-pub struct Lease {
+pub struct Lease
+{
     file: File,
     label: Option<Label>,
 }
-impl Lease {
+impl Lease
+{
     /// Label published when this lease was acquired.
-    pub fn label(&self) -> Option<&Label> {
+    pub fn label(&self) -> Option<&Label>
+    {
         self.label.as_ref()
     }
     /// Truncate the diagnostic label before closing the lease, returning any error.
-    pub fn release(self) -> io::Result<()> {
+    pub fn release(self) -> io::Result<()>
+    {
         self.file.set_len(0)
     }
 }
-impl Drop for Lease {
-    fn drop(&mut self) {
+impl Drop for Lease
+{
+    fn drop(&mut self)
+    {
         let _ = self.file.set_len(0);
     }
 }
-struct Ticket {
+struct Ticket
+{
     _file: File,
     id: String,
 }
-struct Gate {
+struct Gate
+{
     _file: File,
 }
-fn sharing_error(e: &io::Error) -> bool {
+fn sharing_error(e: &io::Error) -> bool
+{
     e.raw_os_error() == Some(32)
 }
-fn gate(s: &Settings) -> io::Result<Gate> {
+fn gate(s: &Settings) -> io::Result<Gate>
+{
     gate_until(s, || false)
 }
-fn gate_until(s: &Settings, mut cancelled: impl FnMut() -> bool) -> io::Result<Gate> {
-    loop {
-        if cancelled() {
+fn gate_until(s: &Settings, mut cancelled: impl FnMut() -> bool) -> io::Result<Gate>
+{
+    loop
+    {
+        if cancelled()
+        {
             return Err(io::Error::new(
                 io::ErrorKind::Interrupted,
                 "gate wait interrupted",
             ));
         }
-        match Windows::open(&s.queue_dir.join("gate"), true, false, 0) {
+        match Windows::open(&s.queue_dir.join("gate"), true, false, 0)
+        {
             Ok(file) => return Ok(Gate { _file: file }),
             Err(e) if sharing_error(&e) => thread::sleep(Duration::from_millis(15)),
             Err(e) => return Err(e),
         }
     }
 }
-fn read_label(path: &Path) -> io::Result<String> {
+fn read_label(path: &Path) -> io::Result<String>
+{
     use std::os::windows::fs::OpenOptionsExt;
     let mut f = OpenOptions::new().read(true).share_mode(3).open(path)?;
     let mut bytes = Vec::new();
@@ -191,18 +226,23 @@ fn read_label(path: &Path) -> io::Result<String> {
     let bytes = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes);
     Ok(String::from_utf8_lossy(bytes).into_owned())
 }
-fn ticket_paths(entries: impl Iterator<Item = io::Result<PathBuf>>) -> io::Result<Vec<PathBuf>> {
+fn ticket_paths(entries: impl Iterator<Item = io::Result<PathBuf>>) -> io::Result<Vec<PathBuf>>
+{
     let mut paths = Vec::new();
-    for entry in entries {
+    for entry in entries
+    {
         let path = entry?;
-        if path.extension().is_some_and(|x| x == "wait") {
+        if path.extension().is_some_and(|x| x == "wait")
+        {
             paths.push(path);
         }
     }
     Ok(paths)
 }
-fn next_seq(line: &[TicketLabel]) -> io::Result<u64> {
-    match line.last() {
+fn next_seq(line: &[TicketLabel]) -> io::Result<u64>
+{
+    match line.last()
+    {
         None => Ok(1),
         Some(ticket) => ticket
             .seq
@@ -210,17 +250,22 @@ fn next_seq(line: &[TicketLabel]) -> io::Result<u64> {
             .ok_or_else(|| io::Error::other("ticket sequence exhausted")),
     }
 }
-fn scan(s: &Settings) -> io::Result<Vec<TicketLabel>> {
+fn scan(s: &Settings) -> io::Result<Vec<TicketLabel>>
+{
     let mut paths = ticket_paths(fs::read_dir(&s.queue_dir)?.map(|e| e.map(|e| e.path())))?;
     paths.sort();
     let mut live = Vec::new();
-    for path in paths {
-        match Windows::open(&path, false, false, 0) {
-            Ok(file) => {
+    for path in paths
+    {
+        match Windows::open(&path, false, false, 0)
+        {
+            Ok(file) =>
+            {
                 drop(file);
                 fs::remove_file(path)?;
             }
-            Err(e) if sharing_error(&e) => {
+            Err(e) if sharing_error(&e) =>
+            {
                 let text = read_label(&path)?;
                 let label: TicketLabel = serde_json::from_str(&text).map_err(io::Error::other)?;
                 let filename = path
@@ -231,7 +276,8 @@ fn scan(s: &Settings) -> io::Result<Vec<TicketLabel>> {
                     .split_once('-')
                     .and_then(|(seq, _)| seq.parse::<u64>().ok())
                     .ok_or_else(|| io::Error::other("invalid ticket filename sequence"))?;
-                if seq != label.seq {
+                if seq != label.seq
+                {
                     return Err(io::Error::other(
                         "ticket filename and label sequence disagree",
                     ));
@@ -243,25 +289,29 @@ fn scan(s: &Settings) -> io::Result<Vec<TicketLabel>> {
     }
     Ok(live)
 }
-pub fn queue(s: &Settings) -> io::Result<Vec<TicketLabel>> {
+pub fn queue(s: &Settings) -> io::Result<Vec<TicketLabel>>
+{
     s.prepare()?;
     let _gate = gate(s)?;
     scan(s)
 }
 /// Observe the queue with a bounded wait for the admission gate.
-pub fn queue_with_timeout(s: &Settings, timeout: Duration) -> io::Result<Vec<TicketLabel>> {
+pub fn queue_with_timeout(s: &Settings, timeout: Duration) -> io::Result<Vec<TicketLabel>>
+{
     s.prepare()?;
     let start = Instant::now();
     let _gate = gate_until(s, || start.elapsed() >= timeout)?;
     scan(s)
 }
 /// A single gated view; malformed live tickets are flagged and never treated as absent.
-pub struct Observation {
+pub struct Observation
+{
     pub status: Status,
     pub queue: Vec<TicketLabel>,
     pub malformed: bool,
 }
-pub fn observe_with_timeout(s: &Settings, timeout: Duration) -> io::Result<Observation> {
+pub fn observe_with_timeout(s: &Settings, timeout: Duration) -> io::Result<Observation>
+{
     s.prepare()?;
     let start = Instant::now();
     let _gate = gate_until(s, || start.elapsed() >= timeout)?;
@@ -269,13 +319,17 @@ pub fn observe_with_timeout(s: &Settings, timeout: Duration) -> io::Result<Obser
     paths.sort();
     let mut line = Vec::new();
     let mut malformed = false;
-    for path in paths {
-        match Windows::open(&path, false, false, 0) {
-            Ok(file) => {
+    for path in paths
+    {
+        match Windows::open(&path, false, false, 0)
+        {
+            Ok(file) =>
+            {
                 drop(file);
                 fs::remove_file(path)?;
             }
-            Err(e) if sharing_error(&e) => {
+            Err(e) if sharing_error(&e) =>
+            {
                 let entry = read_label(&path)
                     .ok()
                     .and_then(|text| serde_json::from_str::<TicketLabel>(&text).ok());
@@ -284,7 +338,8 @@ pub fn observe_with_timeout(s: &Settings, timeout: Duration) -> io::Result<Obser
                     .and_then(|n| n.to_str())
                     .and_then(|n| n.split_once('-'))
                     .and_then(|(n, _)| n.parse::<u64>().ok());
-                match entry {
+                match entry
+                {
                     Some(label) if Some(label.seq) == seq => line.push(label),
                     _ => malformed = true,
                 }
@@ -292,13 +347,17 @@ pub fn observe_with_timeout(s: &Settings, timeout: Duration) -> io::Result<Obser
             Err(e) => return Err(e),
         }
     }
-    let status = if line.is_empty() && !malformed {
-        match Windows::open(&s.lock_path, true, false, 1) {
+    let status = if line.is_empty() && !malformed
+    {
+        match Windows::open(&s.lock_path, true, false, 1)
+        {
             Ok(_) => Status::Free,
             Err(e) if sharing_error(&e) => Status::Busy(holder(s, &line)),
             Err(e) => return Err(e),
         }
-    } else {
+    }
+    else
+    {
         Status::Busy(holder(s, &line))
     };
     Ok(Observation {
@@ -307,49 +366,62 @@ pub fn observe_with_timeout(s: &Settings, timeout: Duration) -> io::Result<Obser
         malformed,
     })
 }
-fn holder(s: &Settings, line: &[TicketLabel]) -> String {
+fn holder(s: &Settings, line: &[TicketLabel]) -> String
+{
     let text = read_label(&s.lock_path).unwrap_or_default();
-    if !text.is_empty() {
+    if !text.is_empty()
+    {
         return text;
     }
-    if let Some(first) = line.first() {
+    if let Some(first) = line.first()
+    {
         return serde_json::json!({"owner": format!("Next: {}", first.owner), "pid": first.pid, "queued": true}).to_string();
     }
     "owner unavailable".into()
 }
-pub fn status(s: &Settings) -> io::Result<Status> {
+pub fn status(s: &Settings) -> io::Result<Status>
+{
     s.prepare()?;
     let _gate = gate(s)?;
     let line = scan(s)?;
-    if line.is_empty() {
-        match Windows::open(&s.lock_path, true, false, 1) {
+    if line.is_empty()
+    {
+        match Windows::open(&s.lock_path, true, false, 1)
+        {
             Ok(_) => return Ok(Status::Free),
-            Err(e) if sharing_error(&e) => {}
+            Err(e) if sharing_error(&e) =>
+            {}
             Err(e) => return Err(e),
         }
     }
     Ok(Status::Busy(holder(s, &line)))
 }
 /// Observe status with a bounded wait for the admission gate.
-pub fn status_with_timeout(s: &Settings, timeout: Duration) -> io::Result<Status> {
+pub fn status_with_timeout(s: &Settings, timeout: Duration) -> io::Result<Status>
+{
     s.prepare()?;
     let start = Instant::now();
     let _gate = gate_until(s, || start.elapsed() >= timeout)?;
     let line = scan(s)?;
-    if line.is_empty() {
-        match Windows::open(&s.lock_path, true, false, 1) {
+    if line.is_empty()
+    {
+        match Windows::open(&s.lock_path, true, false, 1)
+        {
             Ok(_) => return Ok(Status::Free),
-            Err(e) if sharing_error(&e) => {}
+            Err(e) if sharing_error(&e) =>
+            {}
             Err(e) => return Err(e),
         }
     }
     Ok(Status::Busy(holder(s, &line)))
 }
-fn id() -> String {
+fn id() -> String
+{
     uuid::Uuid::new_v4().simple().to_string()
 }
 // Gregorian conversion from Unix days, with seven fractional decimal places like .NET's round-trip format.
-fn timestamp() -> String {
+fn timestamp() -> String
+{
     let t = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
@@ -373,7 +445,8 @@ fn timestamp() -> String {
         t.subsec_nanos() / 100
     )
 }
-pub fn acquire(s: &Settings, owner: &str, wait: Duration) -> io::Result<Acquire> {
+pub fn acquire(s: &Settings, owner: &str, wait: Duration) -> io::Result<Acquire>
+{
     acquire_inner(s, owner, wait, None, None)
 }
 
@@ -382,7 +455,8 @@ pub fn acquire_with_cancel(
     s: &Settings,
     owner: &str,
     on_wait: &mut dyn FnMut() -> bool,
-) -> io::Result<Acquire> {
+) -> io::Result<Acquire>
+{
     acquire_inner(s, owner, Duration::ZERO, Some(on_wait), None)
 }
 /// Like `acquire_with_cancel`, but cancellation also interrupts waiting for the gate.
@@ -391,7 +465,8 @@ pub fn acquire_with_cancel_flag(
     owner: &str,
     cancel: &AtomicBool,
     on_wait: &mut dyn FnMut() -> bool,
-) -> io::Result<Acquire> {
+) -> io::Result<Acquire>
+{
     acquire_inner(s, owner, Duration::ZERO, Some(on_wait), Some(cancel))
 }
 
@@ -401,18 +476,22 @@ fn acquire_inner(
     wait: Duration,
     mut on_wait: Option<&mut dyn FnMut() -> bool>,
     cancel: Option<&AtomicBool>,
-) -> io::Result<Acquire> {
+) -> io::Result<Acquire>
+{
     s.prepare()?;
     let start = Instant::now();
     let mut ticket: Option<Ticket> = None;
-    loop {
+    loop
+    {
         {
-            let _gate = match gate_until(s, || cancel.is_some_and(|c| c.load(Ordering::SeqCst))) {
+            let _gate = match gate_until(s, || cancel.is_some_and(|c| c.load(Ordering::SeqCst)))
+            {
                 Ok(gate) => gate,
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => return Ok(Acquire::Cancelled),
                 Err(e) => return Err(e),
             };
-            if cancel.is_some_and(|c| c.load(Ordering::SeqCst)) {
+            if cancel.is_some_and(|c| c.load(Ordering::SeqCst))
+            {
                 return Ok(Acquire::Cancelled);
             }
             let line = scan(s)?;
@@ -421,9 +500,12 @@ fn acquire_inner(
                     .as_ref()
                     .is_some_and(|t| line.first().is_some_and(|e| e.id == t.id));
             let expired = on_wait.is_none() && ticket.is_some() && start.elapsed() >= wait;
-            if first && !expired {
-                match Windows::open(&s.lock_path, true, false, 1) {
-                    Ok(mut file) => {
+            if first && !expired
+            {
+                match Windows::open(&s.lock_path, true, false, 1)
+                {
+                    Ok(mut file) =>
+                    {
                         let label = Label {
                             owner: owner.into(),
                             pid: std::process::id(),
@@ -437,14 +519,17 @@ fn acquire_inner(
                             label: Some(label),
                         }));
                     }
-                    Err(e) if sharing_error(&e) => {}
+                    Err(e) if sharing_error(&e) =>
+                    {}
                     Err(e) => return Err(e),
                 }
             }
-            if expired || (on_wait.is_none() && wait.is_zero()) {
+            if expired || (on_wait.is_none() && wait.is_zero())
+            {
                 return Ok(Acquire::Busy(holder(s, &line)));
             }
-            if ticket.is_none() {
+            if ticket.is_none()
+            {
                 let id = id();
                 let seq = next_seq(&line)?;
                 let path = s.queue_dir.join(format!("{seq:012}-{id}.wait"));
@@ -461,24 +546,32 @@ fn acquire_inner(
                 ticket = Some(Ticket { _file: file, id });
             }
         }
-        if let Some(callback) = on_wait.as_mut() {
-            if !callback() {
+        if let Some(callback) = on_wait.as_mut()
+        {
+            if !callback()
+            {
                 return Ok(Acquire::Cancelled);
             }
-        } else {
+        }
+        else
+        {
             thread::sleep(Duration::from_millis(250));
         }
     }
 }
 #[cfg(test)]
-mod tests {
+mod tests
+{
     use super::*;
-    struct Fixture {
+    struct Fixture
+    {
         root: PathBuf,
         settings: Settings,
     }
-    impl Fixture {
-        fn new() -> Self {
+    impl Fixture
+    {
+        fn new() -> Self
+        {
             let base = std::env::var_os("AGENTMUTEX_TEST_ROOT")
                 .map(PathBuf::from)
                 .unwrap_or_else(std::env::temp_dir);
@@ -489,18 +582,22 @@ mod tests {
             Self { root, settings }
         }
     }
-    impl Drop for Fixture {
-        fn drop(&mut self) {
+    impl Drop for Fixture
+    {
+        fn drop(&mut self)
+        {
             fs::remove_dir_all(&self.root).unwrap();
         }
     }
     #[test]
     #[should_panic(expected = "tests must provide isolated")]
-    fn legacy_defaults_are_forbidden_in_unit_tests() {
+    fn legacy_defaults_are_forbidden_in_unit_tests()
+    {
         let _ = Settings::legacy();
     }
     #[test]
-    fn observation_flags_malformed_live_ticket_without_admitting() {
+    fn observation_flags_malformed_live_ticket_without_admitting()
+    {
         let f = Fixture::new();
         fs::create_dir_all(&f.settings.queue_dir).unwrap();
         let path = f.settings.queue_dir.join("000000000001-bad.wait");
@@ -514,9 +611,11 @@ mod tests {
         assert!(acquire(&f.settings, "new", Duration::ZERO).is_err());
     }
     #[test]
-    fn partial_label_and_stale_pruning() {
+    fn partial_label_and_stale_pruning()
+    {
         let f = Fixture::new();
-        let lease = match acquire(&f.settings, "holder", Duration::ZERO).unwrap() {
+        let lease = match acquire(&f.settings, "holder", Duration::ZERO).unwrap()
+        {
             Acquire::Acquired(x) => x,
             _ => panic!(),
         };
@@ -535,7 +634,8 @@ mod tests {
         assert!(matches!(status(&f.settings).unwrap(), Status::Free));
     }
     #[test]
-    fn timeout_and_label_lifecycle() {
+    fn timeout_and_label_lifecycle()
+    {
         let input: serde_json::Value =
             serde_json::from_str(include_str!("../../../tests/conformance/requests.json")).unwrap();
         let f = Fixture::new();
@@ -549,7 +649,8 @@ mod tests {
             Acquire::Acquired(x) => x,
             _ => panic!(),
         };
-        let busy = match status(&f.settings).unwrap() {
+        let busy = match status(&f.settings).unwrap()
+        {
             Status::Busy(s) => s,
             _ => panic!(),
         };
@@ -563,9 +664,11 @@ mod tests {
             acquire(&s, &timeout_owner, Duration::from_secs(seconds)).unwrap()
         });
         let deadline = Instant::now() + Duration::from_secs(5);
-        loop {
+        loop
+        {
             let entries = queue(&f.settings).unwrap();
-            if let Some(entry) = entries.first() {
+            if let Some(entry) = entries.first()
+            {
                 assert_eq!(entry.owner, input["timeout"]["owner"].as_str().unwrap());
                 assert_eq!(entry.seq, 1);
                 assert_ne!(entry.pid, 0);
@@ -581,7 +684,8 @@ mod tests {
         assert_eq!(fs::read(&f.settings.lock_path).unwrap(), b"");
     }
     #[test]
-    fn cancelling_closes_ticket_and_preserves_holder() {
+    fn cancelling_closes_ticket_and_preserves_holder()
+    {
         let input: serde_json::Value =
             serde_json::from_str(include_str!("../../../tests/conformance/requests.json")).unwrap();
         let f = Fixture::new();
@@ -616,14 +720,16 @@ mod tests {
         drop(lease);
     }
     #[test]
-    fn release_surfaces_truncation_failure() {
+    fn release_surfaces_truncation_failure()
+    {
         let f = Fixture::new();
         fs::write(&f.settings.lock_path, b"label").unwrap();
         let file = File::open(&f.settings.lock_path).unwrap();
         assert!(Lease { file, label: None }.release().is_err());
     }
     #[test]
-    fn labels_accept_utf8_bom_and_replace_invalid_bytes() {
+    fn labels_accept_utf8_bom_and_replace_invalid_bytes()
+    {
         let f = Fixture::new();
         fs::write(&f.settings.lock_path, b"\xef\xbb\xbfhello\xff").unwrap();
         assert_eq!(read_label(&f.settings.lock_path).unwrap(), "hello\u{fffd}");
@@ -635,7 +741,8 @@ mod tests {
         drop(file);
     }
     #[test]
-    fn scan_propagates_directory_errors() {
+    fn scan_propagates_directory_errors()
+    {
         let result = ticket_paths(vec![Err(io::Error::other("enumeration failed"))].into_iter());
         assert!(
             result
@@ -645,7 +752,8 @@ mod tests {
         );
     }
     #[test]
-    fn rejects_live_ticket_with_mismatched_sequence() {
+    fn rejects_live_ticket_with_mismatched_sequence()
+    {
         let f = Fixture::new();
         fs::create_dir_all(&f.settings.queue_dir).unwrap();
         let path = f.settings.queue_dir.join("000000000001-id.wait");
@@ -664,7 +772,8 @@ mod tests {
         drop(file);
     }
     #[test]
-    fn sequence_overflow_is_an_error() {
+    fn sequence_overflow_is_an_error()
+    {
         let label = TicketLabel {
             id: "x".into(),
             seq: u64::MAX,
@@ -680,7 +789,8 @@ mod tests {
         );
     }
     #[test]
-    fn newcomer_cannot_take_free_lock_ahead_of_live_ticket() {
+    fn newcomer_cannot_take_free_lock_ahead_of_live_ticket()
+    {
         let f = Fixture::new();
         fs::create_dir_all(&f.settings.queue_dir).unwrap();
         let ticket_path = f.settings.queue_dir.join("000000000001-head.wait");
@@ -703,12 +813,14 @@ mod tests {
         assert!(matches!(status(&f.settings).unwrap(), Status::Free));
     }
     #[test]
-    fn fifo_conformance_scenario() {
+    fn fifo_conformance_scenario()
+    {
         let f = Fixture::new();
         let input: serde_json::Value =
             serde_json::from_str(include_str!("../../../tests/conformance/fifo.json")).unwrap();
         let names = input["waiters"].as_array().unwrap();
-        let initial = match acquire(&f.settings, "holder", Duration::ZERO).unwrap() {
+        let initial = match acquire(&f.settings, "holder", Duration::ZERO).unwrap()
+        {
             Acquire::Acquired(x) => x,
             _ => panic!(),
         };
@@ -716,7 +828,8 @@ mod tests {
         let cancel = std::sync::Arc::new(AtomicBool::new(false));
         let mut handles = Vec::new();
         let order = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        for name in names {
+        for name in names
+        {
             let name = name.as_str().unwrap().to_string();
             let s = f.settings.clone();
             let output = order.clone();
@@ -724,7 +837,8 @@ mod tests {
             let is_departing = name == departing;
             let cancel = cancel.clone();
             handles.push(thread::spawn(move || {
-                if is_departing {
+                if is_departing
+                {
                     let mut wait = || {
                         thread::sleep(Duration::from_millis(10));
                         true
@@ -735,7 +849,8 @@ mod tests {
                     ));
                     return;
                 }
-                let lease = match acquire(&s, &name, Duration::from_secs(30)).unwrap() {
+                let lease = match acquire(&s, &name, Duration::from_secs(30)).unwrap()
+                {
                     Acquire::Acquired(x) => x,
                     _ => panic!(),
                 };
@@ -768,7 +883,8 @@ mod tests {
             Acquire::Busy(_)
         ));
         drop(initial);
-        for handle in handles {
+        for handle in handles
+        {
             handle.join().unwrap();
         }
         let expected: Vec<_> = input["expected"]

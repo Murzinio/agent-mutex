@@ -8,15 +8,18 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-fn wait_for(mut condition: impl FnMut() -> bool) {
+fn wait_for(mut condition: impl FnMut() -> bool)
+{
     let deadline = Instant::now() + Duration::from_secs(8);
-    while !condition() {
+    while !condition()
+    {
         assert!(Instant::now() < deadline, "timed out");
         thread::sleep(Duration::from_millis(10));
     }
 }
 #[test]
-fn lifecycle_and_short_wait_notification() {
+fn lifecycle_and_short_wait_notification()
+{
     let root = tempfile::tempdir().unwrap();
     // This integration binary runs one test and uses one isolated root for every operation.
     unsafe {
@@ -34,7 +37,8 @@ fn lifecycle_and_short_wait_notification() {
     engine.stop().unwrap();
     assert!(matches!(status(&settings).unwrap(), Status::Free));
     assert_eq!(std::fs::read(&settings.lock_path).unwrap(), b"");
-    let holder = match acquire(&settings, "other", Duration::ZERO).unwrap() {
+    let holder = match acquire(&settings, "other", Duration::ZERO).unwrap()
+    {
         Acquire::Acquired(lease) => lease,
         _ => panic!(),
     };
@@ -69,7 +73,8 @@ fn lifecycle_and_short_wait_notification() {
     assert!(queue(&settings).unwrap().is_empty());
     assert!(matches!(status(&settings).unwrap(), Status::Free));
     assert_eq!(std::fs::read(&settings.lock_path).unwrap(), b"");
-    let holder = match acquire(&settings, "other", Duration::ZERO).unwrap() {
+    let holder = match acquire(&settings, "other", Duration::ZERO).unwrap()
+    {
         Acquire::Acquired(lease) => lease,
         _ => panic!(),
     };
@@ -133,7 +138,8 @@ fn lifecycle_and_short_wait_notification() {
     let first_settings = settings.clone();
     let first_tx = admitted_tx.clone();
     let first = thread::spawn(move || {
-        let lease = match acquire(&first_settings, "first", Duration::from_secs(8)).unwrap() {
+        let lease = match acquire(&first_settings, "first", Duration::from_secs(8)).unwrap()
+        {
             Acquire::Acquired(l) => l,
             _ => panic!(),
         };
@@ -144,7 +150,8 @@ fn lifecycle_and_short_wait_notification() {
     wait_for(|| queue(&settings).unwrap().iter().any(|e| e.owner == "first"));
     let second_settings = settings.clone();
     let second = thread::spawn(move || {
-        let lease = match acquire(&second_settings, "second", Duration::from_secs(8)).unwrap() {
+        let lease = match acquire(&second_settings, "second", Duration::from_secs(8)).unwrap()
+        {
             Acquire::Acquired(l) => l,
             _ => panic!(),
         };

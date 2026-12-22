@@ -11,35 +11,41 @@ use tauri_plugin_notification::NotificationExt;
 
 use agentmutex_ui::engine::{Engine, Mode, Snapshot, request_exit};
 use agentmutex_ui::preferences::{self, Preferences};
-struct State {
+struct State
+{
     engine: Arc<Engine>,
     prefs: Arc<Mutex<Preferences>>,
     prefs_save: Arc<Mutex<()>>,
     prefs_path: PathBuf,
     prefs_error: Mutex<Option<String>>,
 }
-fn settings() -> Result<Settings, String> {
-    if cfg!(debug_assertions) && std::env::var_os("AGENTMUTEX_TEST_ROOT").is_none() {
+fn settings() -> Result<Settings, String>
+{
+    if cfg!(debug_assertions) && std::env::var_os("AGENTMUTEX_TEST_ROOT").is_none()
+    {
         return Err("Debug builds require AGENTMUTEX_TEST_ROOT and explicit fixture paths".into());
     }
     match agentmutex_ui::parse_paths(
         std::env::args_os().skip(1),
         std::env::var_os("AGENTMUTEX_LOCK_PATH"),
         std::env::var_os("AGENTMUTEX_QUEUE_DIR"),
-    )? {
+    )?
+    {
         (Some(a), Some(b)) => Ok(Settings::new(a, b)),
         (None, None) => Settings::legacy().map_err(|e| e.to_string()),
         _ => Err("lock path and queue directory must be supplied together".into()),
     }
 }
 #[tauri::command]
-async fn snapshot(state: tauri::State<'_, State>) -> Result<Snapshot, String> {
+async fn snapshot(state: tauri::State<'_, State>) -> Result<Snapshot, String>
+{
     let p = state.prefs.lock().map_err(|e| e.to_string())?.clone();
     let engine = state.engine.clone();
     let prefs_error = state.prefs_error.lock().map_err(|e| e.to_string())?.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut snapshot = engine.snapshot(p.topmost, p.notify)?;
-        if snapshot.error.is_none() {
+        if snapshot.error.is_none()
+        {
             snapshot.error = prefs_error;
         }
         Ok(snapshot)
@@ -48,21 +54,24 @@ async fn snapshot(state: tauri::State<'_, State>) -> Result<Snapshot, String> {
     .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-async fn reserve(state: tauri::State<'_, State>) -> Result<(), String> {
+async fn reserve(state: tauri::State<'_, State>) -> Result<(), String>
+{
     let engine = state.engine.clone();
     tauri::async_runtime::spawn_blocking(move || engine.reserve())
         .await
         .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-async fn cancel(state: tauri::State<'_, State>) -> Result<(), String> {
+async fn cancel(state: tauri::State<'_, State>) -> Result<(), String>
+{
     let engine = state.engine.clone();
     tauri::async_runtime::spawn_blocking(move || engine.stop())
         .await
         .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-async fn release(state: tauri::State<'_, State>) -> Result<(), String> {
+async fn release(state: tauri::State<'_, State>) -> Result<(), String>
+{
     let engine = state.engine.clone();
     tauri::async_runtime::spawn_blocking(move || engine.stop())
         .await
@@ -74,8 +83,10 @@ async fn preferences(
     state: tauri::State<'_, State>,
     topmost: bool,
     notify: bool,
-) -> Result<(), String> {
-    if let Some(w) = app.get_webview_window("main") {
+) -> Result<(), String>
+{
+    if let Some(w) = app.get_webview_window("main")
+    {
         w.set_always_on_top(topmost).map_err(|e| e.to_string())?;
     }
     {
@@ -97,8 +108,10 @@ async fn preferences(
     result
 }
 #[tauri::command]
-fn resize_to_content(window: tauri::WebviewWindow, height: f64) -> Result<(), String> {
-    if !height.is_finite() || !(1.0..=10000.0).contains(&height) {
+fn resize_to_content(window: tauri::WebviewWindow, height: f64) -> Result<(), String>
+{
+    if !height.is_finite() || !(1.0..=10000.0).contains(&height)
+    {
         return Err("Invalid content height".into());
     }
     let scale = window.scale_factor().map_err(|e| e.to_string())?;
@@ -111,29 +124,35 @@ fn resize_to_content(window: tauri::WebviewWindow, height: f64) -> Result<(), St
         .map(|m| m.work_area().size.height.saturating_sub(frame))
         .unwrap_or(u32::MAX);
     let desired = ((height * scale).ceil() as u32).min(max_height);
-    if desired.abs_diff(inner.height) > 1 {
+    if desired.abs_diff(inner.height) > 1
+    {
         window
             .set_size(tauri::PhysicalSize::new(inner.width, desired))
             .map_err(|e| e.to_string())?;
     }
     Ok(())
 }
-fn exit_and_release(app: &tauri::AppHandle) {
+fn exit_and_release(app: &tauri::AppHandle)
+{
     let engine = app.state::<State>().engine.clone();
     let app = app.clone();
     request_exit(engine, Duration::from_secs(2), move || app.exit(0));
 }
 #[cfg(debug_assertions)]
 #[tauri::command]
-fn fixture_exit(app: tauri::AppHandle) -> Result<(), String> {
-    if std::env::var_os("AGENTMUTEX_TEST_ROOT").is_none() {
+fn fixture_exit(app: tauri::AppHandle) -> Result<(), String>
+{
+    if std::env::var_os("AGENTMUTEX_TEST_ROOT").is_none()
+    {
         return Err("Fixture exit requires AGENTMUTEX_TEST_ROOT".into());
     }
     exit_and_release(&app);
     Ok(())
 }
-fn show(app: &tauri::AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
+fn show(app: &tauri::AppHandle)
+{
+    if let Some(w) = app.get_webview_window("main")
+    {
         if let (Ok(position), Ok(size), Ok(monitors)) =
             (w.outer_position(), w.outer_size(), w.available_monitors())
         {
@@ -151,7 +170,8 @@ fn show(app: &tauri::AppHandle) {
                             > i64::from(area.position.y)
                 })
                 .or_else(|| monitors.first());
-            if let Some(monitor) = monitor {
+            if let Some(monitor) = monitor
+            {
                 let area = monitor.work_area();
                 let max_x = i64::from(area.position.x)
                     + i64::from(area.size.width.saturating_sub(size.width));
@@ -167,7 +187,8 @@ fn show(app: &tauri::AppHandle) {
         let _ = w.set_focus();
     }
 }
-fn main() {
+fn main()
+{
     let settings = settings().unwrap_or_else(|e| {
         eprintln!("{e}");
         std::process::exit(2)
@@ -181,7 +202,8 @@ fn main() {
     let mut context = tauri::generate_context!();
     let mut window_state = tauri_plugin_window_state::Builder::default()
         .with_state_flags(tauri_plugin_window_state::StateFlags::POSITION);
-    if let Some(root) = &fixture_root {
+    if let Some(root) = &fixture_root
+    {
         use std::hash::{Hash, Hasher};
         let mut hash = std::collections::hash_map::DefaultHasher::new();
         root.hash(&mut hash);
@@ -197,15 +219,18 @@ fn main() {
         .plugin(window_state.build())
         .plugin(tauri_plugin_notification::init())
         .setup(move |app| {
-            let prefs_path = match std::env::var_os("AGENTMUTEX_TEST_ROOT") {
+            let prefs_path = match std::env::var_os("AGENTMUTEX_TEST_ROOT")
+            {
                 Some(root) => PathBuf::from(root).join("preferences.json"),
                 None => app.path().app_config_dir()?.join("preferences.json"),
             };
-            let (prefs, prefs_error) = match preferences::load(&prefs_path) {
+            let (prefs, prefs_error) = match preferences::load(&prefs_path)
+            {
                 Ok(p) => (p, None),
                 Err(e) => (Preferences::default(), Some(e)),
             };
-            if let Some(w) = app.get_webview_window("main") {
+            if let Some(w) = app.get_webview_window("main")
+            {
                 w.set_always_on_top(prefs.topmost)?;
             }
             app.manage(State {
@@ -213,14 +238,18 @@ fn main() {
                     let handle = app.handle().clone();
                     move || {
                         let state = handle.state::<State>();
-                        if state.prefs.lock().map(|p| p.notify).unwrap_or(false) {
+                        if state.prefs.lock().map(|p| p.notify).unwrap_or(false)
+                        {
                             let visible = handle.get_webview_window("main").is_some_and(|w| {
                                 w.is_visible().unwrap_or(false)
                                     && !w.is_minimized().unwrap_or(false)
                             });
-                            if visible {
+                            if visible
+                            {
                                 let _ = handle.emit("grant", ());
-                            } else {
+                            }
+                            else
+                            {
                                 let _ = handle
                                     .notification()
                                     .builder()
@@ -255,9 +284,11 @@ fn main() {
                 )
                 .menu(&menu)
                 .show_menu_on_left_click(false)
-                .on_menu_event(|app, event| match event.id().as_ref() {
+                .on_menu_event(|app, event| match event.id().as_ref()
+                {
                     "open" => show(app),
-                    "exit" => {
+                    "exit" =>
+                    {
                         exit_and_release(app);
                     }
                     _ => (),
@@ -275,36 +306,46 @@ fn main() {
                 .build(app)?;
             let handle = app.handle().clone();
             std::thread::spawn(move || {
-                loop {
+                loop
+                {
                     let state = handle.state::<State>();
-                    let p = match state.prefs.lock() {
+                    let p = match state.prefs.lock()
+                    {
                         Ok(p) => p.clone(),
-                        Err(_) => {
+                        Err(_) =>
+                        {
                             let _ = handle.emit("snapshot-error", "Could not read preferences.");
                             std::thread::sleep(Duration::from_secs(1));
                             continue;
                         }
                     };
-                    if let Ok(mut s) = state.engine.snapshot(p.topmost, p.notify) {
-                        if s.error.is_none() {
+                    if let Ok(mut s) = state.engine.snapshot(p.topmost, p.notify)
+                    {
+                        if s.error.is_none()
+                        {
                             s.error = state.prefs_error.lock().ok().and_then(|e| e.clone());
                         }
                         let _ = handle.emit("snapshot", &s);
-                        if let Some(tray) = handle.tray_by_id("tray") {
-                            let bytes: &[u8] = match s.mode {
+                        if let Some(tray) = handle.tray_by_id("tray")
+                        {
+                            let bytes: &[u8] = match s.mode
+                            {
                                 Mode::Held => include_bytes!("../tray/held/32x32.png"),
                                 Mode::Waiting => include_bytes!("../tray/waiting/32x32.png"),
-                                Mode::Idle if s.status == "free" => {
+                                Mode::Idle if s.status == "free" =>
+                                {
                                     include_bytes!("../tray/available/32x32.png")
                                 }
                                 _ => include_bytes!("../tray/busy/32x32.png"),
                             };
-                            if let Ok(icon) = tauri::image::Image::from_bytes(bytes) {
+                            if let Ok(icon) = tauri::image::Image::from_bytes(bytes)
+                            {
                                 let _ = tray.set_icon(Some(icon));
                             }
                             let _ = tray.set_tooltip(Some(format!(
                                 "AgentMutex | {} | {}",
-                                match s.mode {
+                                match s.mode
+                                {
                                     Mode::Held => "Locked for you",
                                     Mode::Waiting => "Waiting",
                                     Mode::Idle if s.status == "free" => "Available",
@@ -317,7 +358,9 @@ fn main() {
                                     .unwrap_or("")
                             )));
                         }
-                    } else {
+                    }
+                    else
+                    {
                         let _ =
                             handle.emit("snapshot-error", "Could not read lock status or queue.");
                     }
@@ -326,12 +369,15 @@ fn main() {
             });
             Ok(())
         })
-        .on_window_event(|window, event| match event {
-            tauri::WindowEvent::CloseRequested { api, .. } => {
+        .on_window_event(|window, event| match event
+        {
+            tauri::WindowEvent::CloseRequested { api, .. } =>
+            {
                 api.prevent_close();
                 let _ = window.hide();
             }
-            tauri::WindowEvent::Resized(_) if window.is_minimized().unwrap_or(false) => {
+            tauri::WindowEvent::Resized(_) if window.is_minimized().unwrap_or(false) =>
+            {
                 let _ = window.hide();
             }
             _ => (),

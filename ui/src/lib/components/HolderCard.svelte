@@ -1,6 +1,6 @@
 <script lang="ts">
- import { elapsed, type Holder, type ViewState } from '../model';
- let { view, holder, now }: { view: ViewState; holder: Holder | null; now: number } = $props();
+import { elapsed, type Holder, type ViewState } from "../model";
+let { view, holder, now }: { view: ViewState; holder: Holder | null; now: number } = $props();
 </script>
 <h2 class="section-title">Holder</h2><section class="card">
 {#if view === 'available'}<div class="owner">No current holder</div><div class="meta">No test holds the GPU and window-focus lock.</div>

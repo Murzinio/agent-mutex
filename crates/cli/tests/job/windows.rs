@@ -8,22 +8,27 @@ use windows_sys::Win32::Foundation::{
 static CONSOLE_TEST: Mutex<()> = Mutex::new(());
 
 #[test]
-fn rejects_the_invalid_standard_handle() {
-    let Err(error) = prepare_std(STD_INPUT_HANDLE, INVALID_HANDLE_VALUE) else {
+fn rejects_the_invalid_standard_handle()
+{
+    let Err(error) = prepare_std(STD_INPUT_HANDLE, INVALID_HANDLE_VALUE)
+    else
+    {
         panic!("accepted the current-process pseudo-handle");
     };
     assert!(error.to_string().contains("cannot get standard handle"));
 }
 
 #[test]
-fn missing_standard_handles_open_inheritable_nul() {
+fn missing_standard_handles_open_inheritable_nul()
+{
     use std::{
         fs::File,
         io::{Read, Write},
         os::windows::io::FromRawHandle,
     };
 
-    for which in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+    for which in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE]
+    {
         let handle = prepare_std(which, null_mut()).unwrap();
         let mut flags = 0;
         assert_ne!(unsafe { GetHandleInformation(handle.0, &mut flags) }, 0);
@@ -34,10 +39,13 @@ fn missing_standard_handles_open_inheritable_nul() {
         std::mem::forget(handle);
         let mut file = unsafe { File::from_raw_handle(raw) };
         let mut byte = [0];
-        if which == STD_INPUT_HANDLE {
+        if which == STD_INPUT_HANDLE
+        {
             assert_eq!(file.read(&mut byte).unwrap(), 0);
             assert!(file.write_all(b"x").is_err());
-        } else {
+        }
+        else
+        {
             file.write_all(b"x").unwrap();
             assert!(file.read(&mut byte).is_err());
         }
@@ -45,21 +53,25 @@ fn missing_standard_handles_open_inheritable_nul() {
 }
 
 #[derive(Default)]
-struct CreationProbe {
+struct CreationProbe
+{
     reject_direct: bool,
     attempts: RefCell<Vec<bool>>,
 }
 
-impl JobApi for CreationProbe {
+impl JobApi for CreationProbe
+{
     fn create_process(
         &self,
         command: &mut [u16],
         flags: u32,
         startup: &STARTUPINFOEXW,
-    ) -> io::Result<PROCESS_INFORMATION> {
+    ) -> io::Result<PROCESS_INFORMATION>
+    {
         let suspended = flags & CREATE_SUSPENDED != 0;
         self.attempts.borrow_mut().push(suspended);
-        if self.reject_direct && !suspended {
+        if self.reject_direct && !suspended
+        {
             command.fill(0);
             return Err(io::Error::from_raw_os_error(ERROR_ACCESS_DENIED as i32));
         }
@@ -68,7 +80,8 @@ impl JobApi for CreationProbe {
 }
 
 #[test]
-fn creates_a_real_child_directly_in_the_job() {
+fn creates_a_real_child_directly_in_the_job()
+{
     let _serial = CONSOLE_TEST.lock().unwrap();
     let api = CreationProbe::default();
     let args = ["cmd.exe", "/d", "/c", "exit", "42"].map(OsString::from);
@@ -77,7 +90,8 @@ fn creates_a_real_child_directly_in_the_job() {
 }
 
 #[test]
-fn direct_creation_failure_falls_back_to_a_real_suspended_child() {
+fn direct_creation_failure_falls_back_to_a_real_suspended_child()
+{
     let _serial = CONSOLE_TEST.lock().unwrap();
     let api = CreationProbe {
         reject_direct: true,
@@ -89,19 +103,23 @@ fn direct_creation_failure_falls_back_to_a_real_suspended_child() {
 }
 
 #[derive(Default)]
-struct DrainFailure {
+struct DrainFailure
+{
     queries: std::cell::Cell<u32>,
 }
 
-impl JobApi for DrainFailure {
-    fn active_processes(&self, _: &Handle) -> io::Result<u32> {
+impl JobApi for DrainFailure
+{
+    fn active_processes(&self, _: &Handle) -> io::Result<u32>
+    {
         self.queries.set(self.queries.get() + 1);
         Err(io::Error::other("injected job accounting failure"))
     }
 }
 
 #[test]
-fn unconfirmed_drain_returns_an_error_and_releases_the_lease() {
+fn unconfirmed_drain_returns_an_error_and_releases_the_lease()
+{
     use agentmutex_core::{Acquire, Settings, acquire};
     use std::{env, fs};
 
@@ -114,7 +132,9 @@ fn unconfirmed_drain_returns_an_error_and_releases_the_lease() {
     let api = DrainFailure::default();
     let args = ["cmd.exe", "/d", "/c", "exit", "42"].map(OsString::from);
     let result = (|| -> io::Result<u32> {
-        let Acquire::Acquired(lease) = acquire(&settings, "drain test", Duration::ZERO)? else {
+        let Acquire::Acquired(lease) = acquire(&settings, "drain test", Duration::ZERO)?
+        else
+        {
             panic!("fixture lease unavailable");
         };
         let code = run_with_api(&args, &api)?;
@@ -139,19 +159,22 @@ fn unconfirmed_drain_returns_an_error_and_releases_the_lease() {
     assert!(reacquired, "the error path kept the lease open");
 }
 
-struct ConsoleEventProbe {
+struct ConsoleEventProbe
+{
     event: u32,
     handler: RefCell<Option<thread::JoinHandle<i32>>>,
     child: RefCell<Option<Handle>>,
 }
 
-impl JobApi for ConsoleEventProbe {
+impl JobApi for ConsoleEventProbe
+{
     fn create_process(
         &self,
         command: &mut [u16],
         flags: u32,
         startup: &STARTUPINFOEXW,
-    ) -> io::Result<PROCESS_INFORMATION> {
+    ) -> io::Result<PROCESS_INFORMATION>
+    {
         // Keep the child alive until the handler requests termination, independent
         // of how soon the scheduler would otherwise run it.
         let process = WindowsJobApi.create_process(command, flags | CREATE_SUSPENDED, startup)?;
@@ -179,14 +202,16 @@ impl JobApi for ConsoleEventProbe {
             console_handler(event)
         })));
         let deadline = Instant::now() + Duration::from_secs(2);
-        while !INTERRUPTED.load(Ordering::SeqCst) {
+        while !INTERRUPTED.load(Ordering::SeqCst)
+        {
             assert!(Instant::now() < deadline, "console handler did not start");
             thread::sleep(Duration::from_millis(1));
         }
         Ok(process)
     }
 
-    fn active_processes(&self, job: &Handle) -> io::Result<u32> {
+    fn active_processes(&self, job: &Handle) -> io::Result<u32>
+    {
         assert!(
             !self.handler.borrow().as_ref().unwrap().is_finished(),
             "console handler returned before job accounting finished"
@@ -196,10 +221,12 @@ impl JobApi for ConsoleEventProbe {
 }
 
 #[test]
-fn ctrl_c_and_close_drain_before_the_handler_returns() {
+fn ctrl_c_and_close_drain_before_the_handler_returns()
+{
     let _serial = CONSOLE_TEST.lock().unwrap();
     let args = ["cmd.exe", "/d", "/c", "exit", "42"].map(OsString::from);
-    for event in [CTRL_C_EVENT, CTRL_CLOSE_EVENT] {
+    for event in [CTRL_C_EVENT, CTRL_CLOSE_EVENT]
+    {
         let api = ConsoleEventProbe {
             event,
             handler: RefCell::new(None),
@@ -219,9 +246,12 @@ fn ctrl_c_and_close_drain_before_the_handler_returns() {
 }
 
 #[test]
-fn creation_flags_cover_console_and_suspension() {
-    for has_console in [false, true] {
-        for suspended in [false, true] {
+fn creation_flags_cover_console_and_suspension()
+{
+    for has_console in [false, true]
+    {
+        for suspended in [false, true]
+        {
             let flags = super::creation_flags(has_console, suspended);
             assert_eq!(flags & super::CREATE_NO_WINDOW != 0, !has_console);
             assert_eq!(flags & super::CREATE_SUSPENDED != 0, suspended);

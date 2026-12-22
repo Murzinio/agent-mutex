@@ -1,6 +1,11 @@
 <script lang="ts">
- import { elapsed, ownTicket, type Snapshot } from '../model';
- let { snapshot, now, pending, cancel }: { snapshot: Snapshot; now: number; pending: boolean; cancel: () => void } = $props();
+import { elapsed, ownTicket, type Snapshot } from "../model";
+let {
+    snapshot,
+    now,
+    pending,
+    cancel,
+}: { snapshot: Snapshot; now: number; pending: boolean; cancel: () => void } = $props();
 </script>
 <h2 class="section-title">Queue · {snapshot.queue.length}</h2>
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
