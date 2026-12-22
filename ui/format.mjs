@@ -38,7 +38,9 @@ async function code(source, filename)
 for (const file of files)
 {
     const local = path.relative("ui", file);
-    const original = await readFile(local, "utf8");
+    const raw = await readFile(local, "utf8");
+    const eol = raw.includes("\r\n") ? "\r\n" : "\n";
+    const original = raw.replaceAll("\r\n", "\n");
     let output;
     if (file.endsWith(".svelte"))
     {
@@ -64,7 +66,7 @@ for (const file of files)
     {
         changed = true;
         if (check) console.log(file);
-        else await writeFile(local, output);
+        else await writeFile(local, output.replaceAll("\n", eol));
     }
 }
 if (check && changed) process.exitCode = 1;
