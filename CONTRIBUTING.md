@@ -15,7 +15,7 @@ npm run check
 npm test
 npm run build
 cd ..
-cargo fmt --all -- --check
+pwsh -NoProfile -File scripts/Format.ps1 -Check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 pwsh -NoProfile -File tests/conformance/Test-Conformance.ps1
@@ -25,6 +25,10 @@ pwsh -NoProfile -File scripts/Test-PersonalData.ps1
 ```
 
 Cargo tests run against an isolated lock and queue under `target/agentmutex-test-root` (see `.cargo/config.toml`), so they do not touch a real installation. Do not point tests at the real lock.
+
+## Formatting
+
+Install the formatting-only toolchain with `rustup toolchain install nightly-2026-12-01 --profile minimal --component rustfmt` and PowerShell module with `Install-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -Scope CurrentUser`. Run `npm ci` in `ui`, then run `pwsh -NoProfile -File scripts/Format.ps1` from the repository root. Add `-Check` to report unformatted files without changing them. Builds and tests continue to use stable Rust.
 
 ## Project layout
 
