@@ -20,6 +20,10 @@ Set-Content $wrapper 'param($tool,$worker,$root,$name,$hold,$resources); $extra 
 
 # The released v1 helper, or a minimal equivalent when the clone has no tags.
 $v1Source = (git -C $PSScriptRoot show v1.0.0:Invoke-AgentMutex.ps1 2>$null) -join "`n"
+if (!$v1Source -and $env:CI)
+{
+    throw 'The v1.0.0 tag is missing; CI must fetch it.'
+}
 if (!$v1Source)
 {
     $v1Source = @'
@@ -288,14 +292,32 @@ function Test-Resources
     Stop-Holder $p v1-holder
 
     # Two partial holders, seen identically by both clients.
+    $odd = 'pair $& $1 $$ focus'
     $g = Start-Probe ps pair-gpu hold gpu; Wait-Ready pair-gpu
-    $f = Start-Probe rust pair-focus hold focus; Wait-Ready pair-focus
+    $f = Start-Probe rust $odd hold focus; Wait-Ready $odd
     foreach ($client in 'ps', 'rust')
     {
         $holder = (Get-Status $client).Substring(5) | ConvertFrom-Json
-        Assert ($holder.owner -eq 'pair-gpu' -and ($holder.holders.owner -join ',') -eq 'pair-gpu,pair-focus') "$client holders"
+        Assert ($holder.owner -eq 'pair-gpu' -and ($holder.holders.owner -join ',') -eq "pair-gpu,$odd") "$client holders"
     }
-    Stop-Holder $g pair-gpu; Stop-Holder $f pair-focus
+    Stop-Holder $g pair-gpu; Stop-Holder $f $odd
+
+    # Field names are case-sensitive: this ticket asks for the whole PC.
+    [void][IO.Directory]::CreateDirectory($queue)
+    $ticket = [IO.File]::Open("$queue/000000000001-case.wait", 'CreateNew', 'ReadWrite', 'Read')
+    try
+    {
+        $bytes = [Text.Encoding]::UTF8.GetBytes('{"id":"case","seq":1,"owner":"case","pid":1,"queuedUtc":"x","Resources":["gpu"]}')
+        $ticket.Write($bytes, 0, $bytes.Length); $ticket.Flush()
+        foreach ($client in 'ps', 'rust')
+        {
+            Assert (!(Test-Admitted $client focus)) "$client ignores a miscased field"
+        }
+    }
+    finally
+    {
+        $ticket.Dispose()
+    }
 
     # Mixed queue: focus passes a GPU waiter but not a whole-PC one, v1 included.
     Remove-Item -LiteralPath "$root/order"

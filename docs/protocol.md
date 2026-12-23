@@ -21,7 +21,7 @@ A lease is a set of open handles, acquired under the gate. A sharing violation o
 **Partial**, for resource `R`:
 
 1. Open `L.R` read/write, open-or-create, sharing reads only.
-2. Try to open `L` with no sharing. If that works, nobody holds `L`, so any label in it was left by a crash: truncate it and close. A sharing violation here is not an error.
+2. Try to open `L` read/write, open-or-create, sharing reads only. If that works, nobody holds `L`, so any label in it was left by a crash: truncate it and close. A sharing violation here is not an error. Readers of the label (read access, share read/write) do not block this open.
 3. Open `L` with read access only, open-or-create, sharing reads only.
 
 Keep the handles from steps 1 and 3 for the life of the lease, and write the label, with `"resources":["R"]`, to `L.R`. Never write a partial label to `L`. Some runtimes refuse open-or-create without write access; step 2 has already created the file when it was missing.

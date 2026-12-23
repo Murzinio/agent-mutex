@@ -23,6 +23,8 @@ export interface Snapshot
     status: "free" | "busy";
     holder: Holder | null;
     holders: Record<Resource, Holder | null>;
+    /** Whether a request for that resource alone would be admitted now. */
+    admits: Record<Resource, boolean>;
     queue: Ticket[];
     mode: "idle" | "waiting" | "held";
     pid: number;
@@ -60,12 +62,14 @@ export function holderCards({ holders: { gpu, focus } }: Snapshot): HolderEntry[
     if (focus) cards.push({ tag: "Focus", holder: focus });
     return cards;
 }
-/** Names the resource left over when only one is held. */
+/** Names the resource left over when only one is held, if a request for it would get it. */
 export function freeNote(s: Snapshot): string | null
 {
     const cards = holderCards(s);
     if (cards.length !== 1 || cards[0].tag === "Whole PC") return null;
-    return cards[0].tag === "GPU" ? "Focus is free" : "GPU is free";
+    const other = cards[0].tag === "GPU" ? "focus" : "gpu";
+    if (!s.admits[other]) return null;
+    return other === "focus" ? "Focus is free" : "GPU is free";
 }
 /** Matches `Snapshot::busy_title` in the tray. */
 export function busyTitle(s: Snapshot): string
@@ -88,6 +92,20 @@ export function elapsed(timestamp: string | undefined, now: number): string
     const seconds = Math.max(0, Math.floor((now - Date.parse(timestamp)) / 1000));
     if (!Number.isFinite(seconds)) return "";
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+/**
+ * Queue height that keeps the content up to the primary button (`bottom`) inside the viewport,
+ * between one full entry and the normal cap.
+ */
+export function queueHeight(
+    viewport: number,
+    bottom: number,
+    queue: number,
+    entry: number,
+    cap = 254,
+): number
+{
+    return Math.max(entry, Math.min(cap, Math.floor(viewport - (bottom - queue))));
 }
 /** Ignore repeated pointer activation briefly across a change of action. Keyboard activation stays available. */
 export function allowActivation(lastPointer: number, now: number, detail: number): boolean

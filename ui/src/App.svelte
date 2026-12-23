@@ -1,7 +1,7 @@
 <script lang="ts">
-import { onMount } from "svelte";
+import { onMount, tick } from "svelte";
 import { connect, command, mockMode, currentSnapshot } from "./lib/backend";
-import { busyTitle, viewState, type Snapshot } from "./lib/model";
+import { busyTitle, queueHeight, viewState, type Snapshot } from "./lib/model";
 import Banner from "./lib/components/Banner.svelte";
 import HolderCard from "./lib/components/HolderCard.svelte";
 import QueueCard from "./lib/components/QueueCard.svelte";
@@ -14,6 +14,7 @@ let snapshot = $state<Snapshot>({
     status: "free",
     holder: null,
     holders: { gpu: null, focus: null },
+    admits: { gpu: true, focus: true },
     queue: [],
     mode: "idle",
     pid: 0,
@@ -30,6 +31,35 @@ let previous = "";
 let ready = $state(false);
 let toast = $state(mockMode("toast"));
 let content: HTMLElement;
+let sentHeight = 0;
+// Cap the queue so the primary button stays in view, and ask the window to fit the uncapped content.
+function fit()
+{
+    const queue = content.querySelector<HTMLElement>(".queue");
+    const entry = queue?.querySelector("li");
+    const button = content.querySelector(".primary");
+    if (!queue || !entry || !button) return;
+    const margins = 16;
+    const limit = queueHeight(
+        window.innerHeight - 12,
+        button.getBoundingClientRect().bottom + window.scrollY,
+        queue.offsetHeight,
+        entry.offsetHeight + margins,
+    );
+    queue.style.maxHeight = `${limit}px`;
+    const height = Math.ceil(
+        content.scrollHeight - queue.offsetHeight + Math.min(queue.scrollHeight, 254),
+    );
+    if (height === sentHeight) return;
+    sentHeight = height;
+    void command("resize_to_content", { height }).catch((e) => (error = String(e)));
+}
+$effect(() =>
+{
+    // A capped queue can change without changing the size of the page.
+    void [snapshot, ready];
+    void tick().then(fit);
+});
 let view = $derived(viewState(snapshot));
 const labels = {
     available: "Available",
@@ -72,19 +102,16 @@ onMount(() =>
         .then((fn) => (dispose = fn))
         .catch((e) => (pollError = String(e)));
     const timer = setInterval(() => (now = Date.now()), 1000);
-    const observer = new ResizeObserver(() =>
-    {
-        void command("resize_to_content", { height: Math.ceil(content.scrollHeight) }).catch(
-            (e) => (error = String(e)),
-        );
-    });
+    const observer = new ResizeObserver(fit);
     observer.observe(content);
+    window.addEventListener("resize", fit);
     return () =>
     {
         dispose();
         clearInterval(timer);
         clearTimeout(toastTimer);
         observer.disconnect();
+        window.removeEventListener("resize", fit);
         window.removeEventListener("keydown", shortcut);
     };
 });

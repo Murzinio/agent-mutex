@@ -186,6 +186,76 @@ try
     {
         throw 'Resource order failure'
     }
+    # A caller's strict mode reaches into the helper, with whole-PC tickets queued.
+    & {
+        Set-StrictMode -Version Latest
+        & $tool -Owner strict-holder -Run {
+            & $tool -Owner strict-waiter -OnWait {
+                [void](& $tool -Status)
+                [void](& $tool -Status -Resource gpu)
+                [void](& $tool -Queue)
+                foreach ($seconds in 0, 1)
+                {
+                    try
+                    {
+                        & $tool -Owner strict-once -Resource focus -WaitSeconds $seconds -Run { throw 'Jumped queue' }
+                    }
+                    catch
+                    {
+                        if ($_.Exception.Message -notlike 'Focus busy*')
+                        {
+                            throw
+                        }
+                    }
+                }
+                $false
+            } -Run { throw 'Cancelled request entered' }
+        }
+        & $tool -Owner strict-gpu -Resource gpu -Run {
+            & $tool -Owner strict-focus -Resource focus -Run { [void](& $tool -Status) }
+        }
+        if ((& $tool -Status) -ne 'FREE')
+        {
+            throw 'Strict mode left the lock busy'
+        }
+    }
+
+    # -R still means -Run, and an omitted -Resource does not hide the caller's variable.
+    & {
+        $Resource = 'mine'
+        & $tool -Owner alias -R {
+            if ($Resource -ne 'mine')
+            {
+                throw "Shadowed -Run variable: $Resource"
+            }
+        }
+        & $tool -Owner outer -Run {
+            & $tool -Owner inner -OnWait {
+                if ($Resource -ne 'mine')
+                {
+                    throw "Shadowed -OnWait variable: $Resource"
+                }
+                $false
+            } -R { throw 'Cancelled request entered' }
+        }
+    }
+
+    # A diagnostic reader of the lock file does not keep a crashed holder's label alive.
+    Set-Content -LiteralPath "$root/test.lock" -Value '{"owner":"crashed"}'
+    $reader = [IO.File]::Open("$root/test.lock", 'Open', 'Read', 'ReadWrite')
+    try
+    {
+        & $tool -Owner after-crash -Resource gpu -Run {
+            if ((Get-Item -LiteralPath "$root/test.lock").Length -ne 0)
+            {
+                throw 'Stale label survived a reader'
+            }
+        }
+    }
+    finally
+    {
+        $reader.Dispose()
+    }
     'PASS: status, FIFO, no jumping, waiter exit, timeout, cancellation, holder crash, recovery, resources'
 }
 finally

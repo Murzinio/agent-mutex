@@ -5,6 +5,7 @@ import {
     freeNote,
     holderCards,
     ownTicket,
+    queueHeight,
     ticketTag,
     viewState,
     type Holder,
@@ -14,6 +15,7 @@ const base: Snapshot = {
     status: "free",
     holder: null,
     holders: { gpu: null, focus: null },
+    admits: { gpu: true, focus: true },
     queue: [],
     mode: "idle",
     pid: 7,
@@ -49,6 +51,7 @@ describe("resources", () =>
         ...base,
         status: "busy",
         holders: { gpu, focus },
+        admits: { gpu: !gpu, focus: !focus },
     });
     const gpu: Holder = { owner: "train", resources: ["gpu"] };
     const focus: Holder = { owner: "clicks", resources: ["focus"] };
@@ -81,6 +84,10 @@ describe("resources", () =>
         });
         expect(busyTitle(held({}, null))).toBe("GPU in use");
     });
+    it("says nothing is free while a queued request blocks it", () =>
+    {
+        expect(freeNote({ ...held(gpu, null), admits: { gpu: false, focus: false } })).toBeNull();
+    });
     it("lists two partial holders GPU first", () =>
     {
         expect(summary(held(gpu, focus))).toEqual({
@@ -100,6 +107,13 @@ describe("resources", () =>
         expect(ticketTag({ ...ticket, resources: ["gpu"] })).toBe("GPU");
         expect(ticketTag({ ...ticket, resources: ["focus"] })).toBe("Focus");
     });
+});
+it("shrinks the queue to keep the button in view, but not below one entry", () =>
+{
+    expect(queueHeight(720, 600, 100, 90)).toBe(220);
+    expect(queueHeight(720, 783, 254, 90)).toBe(191);
+    expect(queueHeight(400, 783, 254, 90)).toBe(90);
+    expect(queueHeight(2000, 783, 254, 90)).toBe(254);
 });
 import { allowActivation } from "./model";
 it("guards a second pointer activation after the action changes", () =>

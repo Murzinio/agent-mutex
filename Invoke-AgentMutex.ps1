@@ -4,18 +4,18 @@ param(
     [Parameter(ParameterSetName = 'Status')][switch]$Status,
     [Parameter(Mandatory, ParameterSetName = 'Queue')][switch]$Queue,
     [Parameter(Mandatory, ParameterSetName = 'Run')][ValidateNotNullOrWhiteSpace()][string]$Owner,
-    [Parameter(Mandatory, ParameterSetName = 'Run')][scriptblock]$Run,
+    [Parameter(Mandatory, ParameterSetName = 'Run')][Alias('R')][scriptblock]$Run,
     [Parameter(ParameterSetName = 'Run')][ValidateRange(0, 86400)][int]$WaitSeconds = 0,
     [Parameter(ParameterSetName = 'Run')][scriptblock]$OnWait,
     # No list means both, the whole PC.
     [Parameter(ParameterSetName = 'Status')][Parameter(ParameterSetName = 'Run')]
-    [ValidateNotNullOrEmpty()][ValidateSet('gpu', 'focus')][string[]]$Resource
+    [Alias('Resource')][ValidateNotNullOrEmpty()][ValidateSet('gpu', 'focus')][string[]]$AgentMutexResource
 )
 $ErrorActionPreference = 'Stop'
 $lockPath = Join-Path $PSScriptRoot 'gpu-focus.lock'
 $queuePath = Join-Path $env:LOCALAPPDATA 'AgentMutex\queue'
 [void][IO.Directory]::CreateDirectory($queuePath)
-$agentMutexWant = @('gpu', 'focus' | Where-Object { !$Resource -or $Resource -contains $_ })
+$agentMutexWant = @('gpu', 'focus' | Where-Object { !$AgentMutexResource -or $AgentMutexResource -contains $_ })
 $agentMutexWhole = $agentMutexWant.Count -eq 2
 
 function Read-LockLabel($path)
@@ -65,7 +65,14 @@ function Test-AgentMutexHeld($path)
 # Anything but a list of known names conflicts with everything.
 function Test-AgentMutexConflict($entry)
 {
-    $theirs = $entry.resources
+    $theirs = $null
+    foreach ($property in $entry.PSObject.Properties)
+    {
+        if ($property.Name -ceq 'resources')
+        {
+            $theirs = $property.Value
+        }
+    }
     if ($theirs -isnot [array] -or !$theirs.Count -or
         @($theirs | Where-Object { $_ -isnot [string] -or $_ -cnotin 'gpu', 'focus' }).Count)
     {
@@ -97,7 +104,9 @@ function Get-AgentMutexHolder($ahead)
     $labels = @($labels)
     if ($labels.Count -eq 2 -and (Test-Json $labels[0] -ErrorAction Ignore) -and (Test-Json $labels[1] -ErrorAction Ignore))
     {
-        return $labels[0] -replace '\}\s*$', ",`"holders`":[$($labels -join ',')]}"
+        # Appended literally: owner names may contain replacement sequences such as $&.
+        $first = $labels[0].TrimEnd()
+        return $first.Substring(0, $first.Length - 1) + ",`"holders`":[$($labels -join ',')]}"
     }
     if ($labels.Count)
     {
@@ -126,7 +135,7 @@ function Open-AgentMutexLease
     try
     {
         # Nobody else has the lock file open, so any label in it is stale.
-        $stale = Open-AgentMutexShared $lockPath 'OpenOrCreate' 'ReadWrite' 'None'
+        $stale = Open-AgentMutexShared $lockPath 'OpenOrCreate' 'ReadWrite' 'Read'
         if ($stale)
         {
             try

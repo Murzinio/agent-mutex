@@ -49,6 +49,7 @@ function mockSnapshot(): Snapshot
         pid: 5372,
         holder,
         holders: { gpu: holder, focus: holder },
+        admits: { gpu: !holder && !queue.length, focus: !holder && !queue.length },
         queue,
         error: state.includes("error")
             ? "Could not save window position. The window still works; its position may not be remembered."
@@ -75,6 +76,7 @@ function mockSnapshot(): Snapshot
         status: "busy",
         holder: g ?? f,
         holders: { gpu: g, focus: f },
+        admits: { gpu: !g, focus: !f },
     });
     if (state.startsWith("gpu-only")) return partial(gpu, null);
     if (state.startsWith("focus-only")) return partial(null, focus);

@@ -123,12 +123,20 @@ pub struct Holders
     pub gpu: Option<serde_json::Value>,
     pub focus: Option<serde_json::Value>,
 }
+/// Whether a request for that resource alone would be admitted now.
+#[derive(Serialize, Clone, Copy)]
+pub struct Admits
+{
+    pub gpu: bool,
+    pub focus: bool,
+}
 #[derive(Serialize, Clone)]
 pub struct Snapshot
 {
     pub status: &'static str,
     pub holder: Option<serde_json::Value>,
     pub holders: Holders,
+    pub admits: Admits,
     pub queue: Vec<TicketLabel>,
     pub mode: Mode,
     pub pid: u32,
@@ -245,6 +253,11 @@ impl Engine
         let observation =
             agentmutex_core::observe_with_timeout(&self.settings, Duration::from_millis(250))
                 .map_err(|e| e.to_string())?;
+        let [gpu, focus] = &observation.resources;
+        let admits = Admits {
+            gpu: matches!(gpu.status, Status::Free),
+            focus: matches!(focus.status, Status::Free),
+        };
         let [gpu, focus] = observation.resources.map(|r| {
             r.holder.map(|label| {
                 serde_json::from_str::<serde_json::Value>(&label)
@@ -271,6 +284,7 @@ impl Engine
             status,
             holder,
             holders,
+            admits,
             queue: observation.queue,
             mode: shared.mode,
             pid: std::process::id(),
@@ -329,6 +343,13 @@ mod tests
         assert_eq!(one.owners(), "trainer");
         assert_eq!(one.holders.gpu.as_ref().unwrap()["resources"][0], "gpu");
         assert!(one.holders.focus.is_none());
+        assert!(one.admits.focus && !one.admits.gpu);
+        // A queued whole-PC request blocks focus although nobody holds it.
+        let mut check = || {
+            assert!(!engine.snapshot(false, true).unwrap().admits.focus);
+            false
+        };
+        agentmutex_core::acquire_with_cancel(settings, "queued", &mut check).unwrap();
         let focus = take("clicker", Resources::FOCUS);
         let two = engine.snapshot(false, true).unwrap();
         assert_eq!(two.busy_title(), "In use");

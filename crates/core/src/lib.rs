@@ -661,14 +661,14 @@ fn try_lease(s: &Settings, owner: &str, resources: Resources) -> io::Result<Opti
     {
         use std::os::windows::fs::OpenOptionsExt;
         // Nobody else has the lock file open, so any label in it is stale.
-        match Windows::open(&s.lock_path, true, false, 0)
+        match Windows::open(&s.lock_path, true, false, 1)
         {
             Ok(stale) => stale.set_len(0)?,
             Err(e) if sharing_error(&e) =>
             {}
             Err(e) => return Err(e),
         }
-        // The exclusive open above created the file if it was missing.
+        // The read/write open above created the file if it was missing.
         match OpenOptions::new()
             .read(true)
             .share_mode(1)
@@ -1273,6 +1273,20 @@ mod tests
         assert_eq!(fs::read(&f.settings.lock_path).unwrap(), b"");
         assert_eq!(busy(status(&f.settings).unwrap())["owner"], "g");
         assert!(free(&f, Resources::FOCUS));
+    }
+    #[test]
+    fn a_reader_does_not_keep_a_stale_label_alive()
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        let f = Fixture::new();
+        fs::write(&f.settings.lock_path, "{\"owner\":\"crashed\"}").unwrap();
+        let _reader = OpenOptions::new()
+            .read(true)
+            .share_mode(3)
+            .open(&f.settings.lock_path)
+            .unwrap();
+        let _gpu = take(&f, "g", Resources::GPU).unwrap();
+        assert_eq!(fs::read(&f.settings.lock_path).unwrap(), b"");
     }
     #[test]
     fn closed_handles_free_partial_leases()

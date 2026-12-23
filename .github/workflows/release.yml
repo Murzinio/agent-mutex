@@ -12,6 +12,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          # The interop test runs the released v1 helper from its tag.
+          fetch-depth: 0
       - name: Check release versions
         shell: pwsh
         env:
