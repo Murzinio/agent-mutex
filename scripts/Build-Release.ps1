@@ -1,5 +1,5 @@
 #requires -Version 7.0
-param([string]$OutputDirectory = (Join-Path $PSScriptRoot '../dist-release'), [string]$Tag = 'v1.0.0')
+param([string]$OutputDirectory = (Join-Path $PSScriptRoot '../dist-release'), [string]$Tag = 'v1.1.0')
 $ErrorActionPreference = 'Stop'
 if ($Tag -notmatch '^v[0-9A-Za-z][0-9A-Za-z.+-]*$')
 {

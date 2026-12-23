@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - A request can reserve only the GPU or only window focus: `-Resource` in the helper, `--resource` in `agentmutex run` and `status`. No list still means the whole PC.
 - `status --json` also reports each resource.

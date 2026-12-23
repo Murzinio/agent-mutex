@@ -75,14 +75,14 @@ For Claude Code, Codex, Gemini CLI and similar tools, the instructions file is t
 Download the Windows ZIP and `SHA256SUMS.txt` from the release. In PowerShell, compare the ZIP's hash to its entry in that file:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\AgentMutex-v1.0.0-windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\AgentMutex-v1.1.0-windows-x64.zip
 ```
 
 From the folder containing the verified ZIP, run these PowerShell commands for a fresh installation. They put `Invoke-AgentMutex.ps1` directly in `C:\tools\agent-mutex`.
 
 ```powershell
 $parent = 'C:\tools'
-$archiveName = 'AgentMutex-v1.0.0-windows-x64'
+$archiveName = 'AgentMutex-v1.1.0-windows-x64'
 $expanded = Join-Path $parent $archiveName
 $install = Join-Path $parent 'agent-mutex'
 if ((Test-Path -LiteralPath $expanded) -or (Test-Path -LiteralPath $install)) {
@@ -153,7 +153,7 @@ cargo tauri dev
 
 # Build the release ZIP and SHA256SUMS.txt in dist-release\
 cd ..
-pwsh -NoProfile -File scripts/Build-Release.ps1 -Tag v1.0.0
+pwsh -NoProfile -File scripts/Build-Release.ps1 -Tag v1.1.0
 ```
 
 Copy a built executable into the installation folder next to `Invoke-AgentMutex.ps1`; the CLI and UI find the shared lock from there.

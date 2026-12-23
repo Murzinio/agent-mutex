@@ -10,7 +10,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "agentmutex"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "agentmutex-core",
  "clap",
@@ -20,7 +20,7 @@ dependencies = [
 
 [[package]]
 name = "agentmutex-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -29,7 +29,7 @@ dependencies = [
 
 [[package]]
 name = "agentmutex-ui"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "agentmutex-core",
  "serde",
