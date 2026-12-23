@@ -2712,7 +2712,7 @@ SOFTWARE.
 
 ## MIT License (MIT)
 
-agentmutex 1.0.0, agentmutex-core 1.0.0, agentmutex-ui 1.0.0, brotli-decompressor 6.4.2, cargo_toml 1.0.1, dpi 0.1.2, tauri-plugin 2.8.1, tauri-plugin-notification 2.8.1, tauri-plugin-single-instance 2.5.5, tauri-plugin-window-state 2.5.1, tauri-winrt-notification 0.8.1, webview2-com 0.39.1, webview2-com-macros 0.8.1, webview2-com-sys 0.39.1, windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-implement 0.60.2, windows-interface 0.59.3, windows-link 0.101.0, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.101.0, windows-sys 0.61.2, windows-threading 0.2.1, windows-version 0.1.7
+agentmutex 1.1.0, agentmutex-core 1.1.0, agentmutex-ui 1.1.0, brotli-decompressor 6.4.2, cargo_toml 1.0.1, dpi 0.1.2, tauri-plugin 2.8.1, tauri-plugin-notification 2.8.1, tauri-plugin-single-instance 2.5.5, tauri-plugin-window-state 2.5.1, tauri-winrt-notification 0.8.1, webview2-com 0.39.1, webview2-com-macros 0.8.1, webview2-com-sys 0.39.1, windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-implement 0.60.2, windows-interface 0.59.3, windows-link 0.101.0, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.101.0, windows-sys 0.61.2, windows-threading 0.2.1, windows-version 0.1.7
 
 MIT License
 
