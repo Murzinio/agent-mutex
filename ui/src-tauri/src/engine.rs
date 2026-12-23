@@ -57,6 +57,40 @@ impl Drop for HeldLease
         state.label = None;
     }
 }
+impl Snapshot
+{
+    /// A readable label without `resources` belongs to a whole-PC holder.
+    fn whole_holder(&self) -> bool
+    {
+        let whole = |h: &Option<serde_json::Value>| {
+            h.as_ref()
+                .is_some_and(|h| h.get("owner").is_some() && h.get("resources").is_none())
+        };
+        whole(&self.holders.gpu) || whole(&self.holders.focus)
+    }
+    /// Wording for a PC held by another task; matches `busyTitle` in the frontend.
+    pub fn busy_title(&self) -> &'static str
+    {
+        match (&self.holders.gpu, &self.holders.focus)
+        {
+            _ if self.whole_holder() => "In use",
+            (Some(_), None) => "GPU in use",
+            (None, Some(_)) => "Focus in use",
+            _ => "In use",
+        }
+    }
+    /// Who to name beside the status, such as in the tray tooltip.
+    pub fn owners(&self) -> String
+    {
+        let owner =
+            |h: &Option<serde_json::Value>| Some(h.as_ref()?.get("owner")?.as_str()?.to_owned());
+        match (owner(&self.holders.gpu), owner(&self.holders.focus))
+        {
+            (Some(gpu), Some(focus)) if !self.whole_holder() => format!("{gpu}, {focus}"),
+            _ => owner(&self.holder).unwrap_or_default(),
+        }
+    }
+}
 pub struct Engine
 {
     settings: Settings,
@@ -82,11 +116,19 @@ pub fn request_exit(engine: Arc<Engine>, timeout: Duration, exit: impl FnOnce() 
         exit();
     });
 }
+/// Live holder label per resource; a whole-PC holder appears on both.
+#[derive(Serialize, Clone, Default)]
+pub struct Holders
+{
+    pub gpu: Option<serde_json::Value>,
+    pub focus: Option<serde_json::Value>,
+}
 #[derive(Serialize, Clone)]
 pub struct Snapshot
 {
     pub status: &'static str,
     pub holder: Option<serde_json::Value>,
+    pub holders: Holders,
     pub queue: Vec<TicketLabel>,
     pub mode: Mode,
     pub pid: u32,
@@ -203,6 +245,15 @@ impl Engine
         let observation =
             agentmutex_core::observe_with_timeout(&self.settings, Duration::from_millis(250))
                 .map_err(|e| e.to_string())?;
+        let [gpu, focus] = observation.resources.map(|r| {
+            r.holder.map(|label| {
+                serde_json::from_str::<serde_json::Value>(&label)
+                    .ok()
+                    .filter(serde_json::Value::is_object)
+                    .unwrap_or_else(|| serde_json::json!({}))
+            })
+        });
+        let mut holders = Holders { gpu, focus };
         let (status, mut holder) = match observation.status
         {
             Status::Free => ("free", None),
@@ -211,10 +262,15 @@ impl Engine
         if shared.mode == Mode::Held
         {
             holder = shared.label.clone();
+            holders = Holders {
+                gpu: holder.clone(),
+                focus: holder.clone(),
+            };
         }
         Ok(Snapshot {
             status,
             holder,
+            holders,
             queue: observation.queue,
             mode: shared.mode,
             pid: std::process::id(),
@@ -240,6 +296,7 @@ impl Drop for Engine
 mod tests
 {
     use super::*;
+    use agentmutex_core::Resources;
     use std::time::Instant;
     fn wait_for(mut predicate: impl FnMut() -> bool)
     {
@@ -250,6 +307,46 @@ mod tests
             thread::sleep(Duration::from_millis(20));
         }
     }
+    /// Runs inside the test below, which owns the test-root variable.
+    fn snapshot_shows_partial_holders(settings: &Settings)
+    {
+        let take = |owner: &str, resources| match agentmutex_core::acquire_resources(
+            settings,
+            owner,
+            Duration::ZERO,
+            resources,
+        )
+        .unwrap()
+        {
+            Acquire::Acquired(lease) => lease,
+            _ => panic!(),
+        };
+        let engine = Engine::new(settings.clone());
+        let gpu = take("trainer", Resources::GPU);
+        let one = engine.snapshot(false, true).unwrap();
+        assert_eq!(one.status, "busy");
+        assert_eq!(one.busy_title(), "GPU in use");
+        assert_eq!(one.owners(), "trainer");
+        assert_eq!(one.holders.gpu.as_ref().unwrap()["resources"][0], "gpu");
+        assert!(one.holders.focus.is_none());
+        let focus = take("clicker", Resources::FOCUS);
+        let two = engine.snapshot(false, true).unwrap();
+        assert_eq!(two.busy_title(), "In use");
+        assert_eq!(two.owners(), "trainer, clicker");
+        assert_eq!(two.holders.focus.as_ref().unwrap()["owner"], "clicker");
+        drop(gpu);
+        assert_eq!(
+            engine.snapshot(false, true).unwrap().busy_title(),
+            "Focus in use"
+        );
+        drop(focus);
+        let whole = take("all", Resources::ALL);
+        let all = engine.snapshot(false, true).unwrap();
+        assert_eq!(all.busy_title(), "In use");
+        assert_eq!(all.owners(), "all");
+        assert_eq!(all.holders.gpu, all.holders.focus);
+        drop(whole);
+    }
     #[test]
     fn reserve_wait_cancel_release_and_exit()
     {
@@ -259,6 +356,7 @@ mod tests
             std::env::set_var("AGENTMUTEX_TEST_ROOT", root.path());
         }
         let settings = Settings::new(root.path().join("lock"), root.path().join("queue"));
+        snapshot_shows_partial_holders(&settings);
         let initial = match agentmutex_core::acquire(&settings, "other", Duration::ZERO).unwrap()
         {
             Acquire::Acquired(l) => l,

@@ -23,7 +23,7 @@ Some work needs the whole machine, not just a CPU core: the GPU, the screen, and
 - **Using the PC while agents work.** Press **Lock** in the window and the PC is reserved for you. The running test finishes, queued agents wait, and nothing grabs focus or the GPU until you release it. Release it and the agents continue in order.
 - **GPU captures, benchmarks and replays.** Profilers, frame captures and performance runs are only meaningful with the GPU to themselves.
 - **UI and window-focus automation.** Anything that sends input to the foreground window needs the foreground to stay put.
-- **Visibility.** The window and tray show who holds the PC, what they are doing and who is waiting, so nobody has to guess why a test is slow to start.
+- **Visibility.** The window and tray show who holds the PC, the GPU or window focus, what they are doing and who is waiting, so nobody has to guess why a test is slow to start.
 
 Builds, CPU-only checks and analysis do not need the lock and should run outside it.
 
@@ -128,6 +128,8 @@ A request takes the whole PC unless it names `gpu`, `focus` or both. One task ca
 .\agentmutex.exe run --owner 'project / ui test' --resource focus --wait 600 -- pwsh -NoProfile -File ui-test.ps1
 .\agentmutex.exe status --resource gpu
 ```
+
+The window shows one card per holder, tagged GPU, Focus or Whole PC, and tags queued GPU or focus requests. Its own lock button always takes the whole PC.
 
 Waiters still go in arrival order: a later request passes an earlier one only if they share no resource. Clients older than this feature always take the whole PC and stay mutually exclusive with everything.
 

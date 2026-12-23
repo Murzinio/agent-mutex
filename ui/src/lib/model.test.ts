@@ -1,8 +1,19 @@
 import { describe, it, expect } from "vitest";
-import { elapsed, ownTicket, viewState, type Snapshot } from "./model";
+import {
+    busyTitle,
+    elapsed,
+    freeNote,
+    holderCards,
+    ownTicket,
+    ticketTag,
+    viewState,
+    type Holder,
+    type Snapshot,
+} from "./model";
 const base: Snapshot = {
     status: "free",
     holder: null,
+    holders: { gpu: null, focus: null },
     queue: [],
     mode: "idle",
     pid: 7,
@@ -30,6 +41,64 @@ describe("view", () =>
         expect(ownTicket({ ...base, mode: "waiting" }, ticket)).toBe(true);
         expect(ownTicket(base, ticket)).toBe(false);
         expect(ownTicket({ ...base, mode: "waiting" }, { ...ticket, pid: 8 })).toBe(false);
+    });
+});
+describe("resources", () =>
+{
+    const held = (gpu: Holder | null, focus: Holder | null): Snapshot => ({
+        ...base,
+        status: "busy",
+        holders: { gpu, focus },
+    });
+    const gpu: Holder = { owner: "train", resources: ["gpu"] };
+    const focus: Holder = { owner: "clicks", resources: ["focus"] };
+    const all: Holder = { owner: "bench" };
+    const summary = (s: Snapshot) => ({
+        tags: holderCards(s).map((c) => `${c.tag}:${c.holder.owner}`),
+        title: busyTitle(s),
+        note: freeNote(s),
+    });
+    it("shows a whole-PC holder once", () =>
+    {
+        expect(summary(held(all, all))).toEqual({
+            tags: ["Whole PC:bench"],
+            title: "In use",
+            note: null,
+        });
+        expect(holderCards(held({}, {}))).toHaveLength(1);
+    });
+    it("names the held resource and the free one", () =>
+    {
+        expect(summary(held(gpu, null))).toEqual({
+            tags: ["GPU:train"],
+            title: "GPU in use",
+            note: "Focus is free",
+        });
+        expect(summary(held(null, focus))).toEqual({
+            tags: ["Focus:clicks"],
+            title: "Focus in use",
+            note: "GPU is free",
+        });
+        expect(busyTitle(held({}, null))).toBe("GPU in use");
+    });
+    it("lists two partial holders GPU first", () =>
+    {
+        expect(summary(held(gpu, focus))).toEqual({
+            tags: ["GPU:train", "Focus:clicks"],
+            title: "In use",
+            note: null,
+        });
+    });
+    it("has no cards without a live holder", () =>
+    {
+        expect(summary(held(null, null))).toEqual({ tags: [], title: "In use", note: null });
+    });
+    it("tags only partial requests", () =>
+    {
+        const ticket = { id: "a", seq: 1, owner: "x", pid: 1, queuedUtc: "" };
+        expect(ticketTag(ticket)).toBeNull();
+        expect(ticketTag({ ...ticket, resources: ["gpu"] })).toBe("GPU");
+        expect(ticketTag({ ...ticket, resources: ["focus"] })).toBe("Focus");
     });
 });
 import { allowActivation } from "./model";

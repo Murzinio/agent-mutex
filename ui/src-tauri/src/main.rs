@@ -349,13 +349,9 @@ fn main()
                                     Mode::Held => "Locked for you",
                                     Mode::Waiting => "Waiting",
                                     Mode::Idle if s.status == "free" => "Available",
-                                    _ => "In use",
+                                    _ => s.busy_title(),
                                 },
-                                s.holder
-                                    .as_ref()
-                                    .and_then(|h| h.get("owner"))
-                                    .and_then(|v| v.as_str())
-                                    .unwrap_or("")
+                                s.owners()
                             )));
                         }
                     }

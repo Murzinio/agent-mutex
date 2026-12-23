@@ -1,7 +1,7 @@
 <script lang="ts">
 import { onMount } from "svelte";
 import { connect, command, mockMode, currentSnapshot } from "./lib/backend";
-import { viewState, type Snapshot } from "./lib/model";
+import { busyTitle, viewState, type Snapshot } from "./lib/model";
 import Banner from "./lib/components/Banner.svelte";
 import HolderCard from "./lib/components/HolderCard.svelte";
 import QueueCard from "./lib/components/QueueCard.svelte";
@@ -13,6 +13,7 @@ import icon from "../../assets/icon.svg";
 let snapshot = $state<Snapshot>({
     status: "free",
     holder: null,
+    holders: { gpu: null, focus: null },
     queue: [],
     mode: "idle",
     pid: 0,
@@ -52,10 +53,11 @@ onMount(() =>
             snapshot = s;
             ready = true;
             pollError = "";
-            const next = viewState(s);
+            const state = viewState(s);
+            const next = state === "busy" ? busyTitle(s) : labels[state];
             if (next !== previous)
             {
-                announcement = labels[next];
+                announcement = next;
                 previous = next;
             }
         },
@@ -120,8 +122,8 @@ async function toggle(topmost: boolean, notify: boolean)
 </script>
 <main class="window" bind:this={content}>
  <header><img src={icon} alt=""><strong>AgentMutex</strong><span>PC RESERVATION</span></header>
- {#if ready}<Banner {view}/>{:else}<section class="card" role="status">Checking lock status…</section>{/if}<ErrorLine message={error || pollError || snapshot.error || ''}/><div class="sr-only" aria-live="polite">{announcement}</div><Toast visible={toast}/>
- <HolderCard {view} holder={snapshot.holder} {now}/>
+ {#if ready}<Banner {view} {snapshot}/>{:else}<section class="card" role="status">Checking lock status…</section>{/if}<ErrorLine message={error || pollError || snapshot.error || ''}/><div class="sr-only" aria-live="polite">{announcement}</div><Toast visible={toast}/>
+ <HolderCard {view} {snapshot} {now}/>
  <QueueCard {snapshot} {now} {pending} cancel={act}/>
  <PrimaryButton {view} pending={pending || !ready} action={act}/>
  <Toggle label="Always on top" checked={snapshot.topmost} change={(checked)=>toggle(checked,snapshot.notify)}/>

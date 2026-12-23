@@ -1,3 +1,4 @@
+export type Resource = "gpu" | "focus";
 export interface Ticket
 {
     id: string;
@@ -5,6 +6,8 @@ export interface Ticket
     owner: string;
     pid: number;
     queuedUtc: string;
+    /** Absent for a whole-PC request. */
+    resources?: Resource[];
 }
 export interface Holder
 {
@@ -12,11 +15,14 @@ export interface Holder
     pid?: number;
     startedUtc?: string;
     queued?: boolean;
+    /** Absent for a whole-PC holder. */
+    resources?: Resource[];
 }
 export interface Snapshot
 {
     status: "free" | "busy";
     holder: Holder | null;
+    holders: Record<Resource, Holder | null>;
     queue: Ticket[];
     mode: "idle" | "waiting" | "held";
     pid: number;
@@ -34,6 +40,43 @@ export function viewState(s: Snapshot): ViewState
             : s.status === "free"
                 ? "available"
                 : "busy";
+}
+export type Tag = "GPU" | "Focus" | "Whole PC";
+export interface HolderEntry
+{
+    tag: Tag;
+    holder: Holder;
+}
+/** One entry per live holder, GPU first. Empty when nobody holds anything. */
+export function holderCards({ holders: { gpu, focus } }: Snapshot): HolderEntry[]
+{
+    // A readable label without resources is a whole-PC holder; so are two unreadable ones.
+    const whole = [gpu, focus].find((h) => h?.owner !== undefined && !h.resources);
+    if (whole) return [{ tag: "Whole PC", holder: whole }];
+    if (gpu && focus && gpu.owner === undefined && focus.owner === undefined)
+        return [{ tag: "Whole PC", holder: gpu }];
+    const cards: HolderEntry[] = [];
+    if (gpu) cards.push({ tag: "GPU", holder: gpu });
+    if (focus) cards.push({ tag: "Focus", holder: focus });
+    return cards;
+}
+/** Names the resource left over when only one is held. */
+export function freeNote(s: Snapshot): string | null
+{
+    const cards = holderCards(s);
+    if (cards.length !== 1 || cards[0].tag === "Whole PC") return null;
+    return cards[0].tag === "GPU" ? "Focus is free" : "GPU is free";
+}
+/** Matches `Snapshot::busy_title` in the tray. */
+export function busyTitle(s: Snapshot): string
+{
+    const cards = holderCards(s);
+    return cards.length === 1 && cards[0].tag !== "Whole PC" ? `${cards[0].tag} in use` : "In use";
+}
+export function ticketTag(t: Ticket): Tag | null
+{
+    if (t.resources?.length !== 1) return null;
+    return t.resources[0] === "gpu" ? "GPU" : "Focus";
 }
 export function ownTicket(s: Snapshot, t: Ticket): boolean
 {

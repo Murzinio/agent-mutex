@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Snapshot } from "./model";
+import type { Holder, Resource, Snapshot } from "./model";
 const params = new URLSearchParams(location.search);
 const mock = import.meta.env.DEV && params.has("mock");
 export const mockMode = (name: string) => mock && (params.get("mock") ?? "").includes(name);
@@ -30,23 +30,25 @@ function mockSnapshot(): Snapshot
             ticket(String(i + 1), `project ${i + 1} / test`, 100 + i, 65 + i * 60),
         );
     if (state.includes("empty")) queue = [];
-    return {
+    const holder: Holder | null = busy
+        ? {
+            owner: "my-game / opaque replay",
+            pid: 4820,
+            startedUtc: new Date(now - 728000).toISOString(),
+        }
+        : held
+            ? {
+                owner: "Manual / PC in use",
+                pid: 5372,
+                startedUtc: new Date(now - 130000).toISOString(),
+            }
+            : null;
+    const snapshot: Snapshot = {
         status: busy || held ? "busy" : "free",
         mode: held ? "held" : waiting ? "waiting" : "idle",
         pid: 5372,
-        holder: busy
-            ? {
-                owner: "my-game / opaque replay",
-                pid: 4820,
-                startedUtc: new Date(now - 728000).toISOString(),
-            }
-            : held
-                ? {
-                    owner: "Manual / PC in use",
-                    pid: 5372,
-                    startedUtc: new Date(now - 130000).toISOString(),
-                }
-                : null,
+        holder,
+        holders: { gpu: holder, focus: holder },
         queue,
         error: state.includes("error")
             ? "Could not save window position. The window still works; its position may not be remembered."
@@ -54,6 +56,39 @@ function mockSnapshot(): Snapshot
         topmost: false,
         notify: true,
     };
+    // Resource states: gpu-only, focus-only, split, mixed.
+    const gpu: Holder = {
+        owner: "model / training run",
+        pid: 4820,
+        startedUtc: new Date(now - 1924000).toISOString(),
+        resources: ["gpu"],
+    };
+    const focus: Holder = {
+        owner: "desktop-app / installer-and-first-run-ui-automation-with-a-very-long-owner-name",
+        pid: 6112,
+        startedUtc: new Date(now - 94000).toISOString(),
+        resources: ["focus"],
+    };
+    const wants = (resources: Resource[]) => ({ resources });
+    const partial = (g: Holder | null, f: Holder | null): Snapshot => ({
+        ...snapshot,
+        status: "busy",
+        holder: g ?? f,
+        holders: { gpu: g, focus: f },
+    });
+    if (state.startsWith("gpu-only")) return partial(gpu, null);
+    if (state.startsWith("focus-only")) return partial(null, focus);
+    if (state.startsWith("split")) return partial(gpu, focus);
+    if (state.startsWith("mixed"))
+        return {
+            ...partial(gpu, focus),
+            queue: [
+                { ...ticket("1", "model / evaluation", 7, 310), ...wants(["gpu"]) },
+                ticket("2", "game / benchmark", 8, 140),
+                { ...ticket("3", "editor / drag and drop test", 9, 35), ...wants(["focus"]) },
+            ],
+        };
+    return snapshot;
 }
 if (mock)
     document.documentElement.dataset.theme = params.get("mock")?.includes("dark")
