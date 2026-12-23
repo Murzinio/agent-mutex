@@ -1,4 +1,6 @@
 /gpu-focus.lock
+/gpu-focus.lock.gpu
+/gpu-focus.lock.focus
 /test.lock
 /queue/
 /target/

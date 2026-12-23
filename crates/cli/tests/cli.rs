@@ -268,3 +268,87 @@ fn redirected_output_reaches_caller()
     assert_eq!(output.stdout, b"out");
     assert_eq!(output.stderr, b"err");
 }
+
+#[test]
+fn resource_arguments()
+{
+    let f = Fixture::new();
+    for bad in [
+        &["status", "--resource", "cpu"][..],
+        &["status", "--resource", ""],
+        &["status", "--resource", "gpu,"],
+        &["status", "--resource"],
+        &["run", "--owner", "x", "--resource", "GPUs", "--", "cmd.exe"],
+    ]
+    {
+        let output = f.cmd().args(bad).output().unwrap();
+        assert_eq!(output.status.code(), Some(2), "{bad:?}");
+    }
+    for good in [
+        &["--resource", "gpu"][..],
+        &["--resource", "focus,gpu"],
+        &["--resource", "gpu", "--resource", "gpu"],
+    ]
+    {
+        let output = f.cmd().arg("status").args(good).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "FREE");
+    }
+}
+
+#[test]
+fn partial_run_status_json_and_busy_exit_code()
+{
+    let f = Fixture::new();
+    let marker = f.root.join("ready");
+    let release = f.root.join("release");
+    let mut holder = f
+        .cmd()
+        .args(["run", "--owner", "trainer", "--resource", "gpu", "--"])
+        .args(["pwsh", "-NoProfile", "-Command"])
+        .arg(format!(
+            "Set-Content -LiteralPath '{}' -Value ok; while (!(Test-Path -LiteralPath '{}')) {{ Start-Sleep -Milliseconds 25 }}",
+            marker.display(), release.display()
+        ))
+        .spawn()
+        .unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(8);
+    while !marker.exists()
+    {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let json = |args: &[&str]| -> serde_json::Value {
+        let output = f
+            .cmd()
+            .args(["status", "--json"])
+            .args(args)
+            .output()
+            .unwrap();
+        serde_json::from_slice(&output.stdout).unwrap()
+    };
+    let all = json(&[]);
+    assert_eq!(all["status"], "BUSY");
+    assert_eq!(all["holder"]["owner"], "trainer");
+    assert_eq!(all["resources"]["gpu"]["status"], "BUSY");
+    assert_eq!(all["resources"]["gpu"]["holder"]["owner"], "trainer");
+    assert_eq!(
+        all["resources"]["focus"],
+        serde_json::json!({"status":"FREE"})
+    );
+    assert_eq!(json(&["--resource", "focus"])["status"], "FREE");
+    assert_eq!(json(&["--resource", "gpu"])["status"], "BUSY");
+    let run = |resource: &str| {
+        f.cmd()
+            .args(["run", "--owner", "other", "--resource", resource, "--"])
+            .args(["cmd.exe", "/c", "exit", "0"])
+            .output()
+            .unwrap()
+    };
+    assert_eq!(run("focus").status.code(), Some(0));
+    let busy = run("gpu");
+    assert_eq!(busy.status.code(), Some(75));
+    assert!(String::from_utf8_lossy(&busy.stderr).contains("gpu busy after 0 s."));
+    assert_eq!(run("gpu,focus").status.code(), Some(75));
+    fs::write(release, "release").unwrap();
+    holder.wait().unwrap();
+}

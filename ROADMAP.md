@@ -38,6 +38,8 @@ The Rust CLI and Tauri UI ship alongside the PowerShell helper. Future work incl
 
 ## 4. More resources
 
+**Done:** two exclusive resources, `gpu` and `focus`, in the protocol, the helper, the CLI and the core library, with per-resource queueing and holders (see [docs/protocol.md](docs/protocol.md)). Showing them in the UI is next. The rest of this section is still open: more resource names, counted and shared resources, configuration and discovery.
+
 Today there is one implicit resource: "desktop and GPU". Goal: let a caller name what it needs, and show it clearly.
 
 ### Resource model

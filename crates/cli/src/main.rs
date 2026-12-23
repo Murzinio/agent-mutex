@@ -1,4 +1,4 @@
-use agentmutex_core::{Acquire, Settings, Status};
+use agentmutex_core::{Acquire, Resource, Resources, Settings, Status};
 use clap::{Parser, Subcommand};
 use std::{ffi::OsString, path::PathBuf, time::Duration};
 
@@ -19,6 +19,9 @@ enum Command
     {
         #[arg(long)]
         json: bool,
+        /// gpu or focus; repeatable or comma-separated. Default: both.
+        #[arg(long, value_delimiter = ',')]
+        resource: Vec<Resource>,
     },
     Queue
     {
@@ -31,6 +34,9 @@ enum Command
         owner: String,
         #[arg(long, default_value_t = 0, value_parser = clap::value_parser!(u64).range(0..=86400))]
         wait: u64,
+        /// gpu or focus; repeatable or comma-separated. Default: both.
+        #[arg(long, value_delimiter = ',')]
+        resource: Vec<Resource>,
         #[arg(last = true, required = true)]
         command: Vec<OsString>,
     },
@@ -46,6 +52,17 @@ fn main()
             1
         }
     });
+}
+/// The `status` and `holder` members of a JSON status.
+fn state_json(status: &Status) -> serde_json::Value
+{
+    let busy = matches!(status, Status::Busy(_));
+    let mut value = serde_json::json!({"status": if busy { "BUSY" } else { "FREE" }});
+    if let Status::Busy(label) = status
+    {
+        value["holder"] = serde_json::from_str(label).unwrap_or_else(|_| label.as_str().into());
+    }
+    value
 }
 fn run() -> Result<i32, Box<dyn std::error::Error>>
 {
@@ -70,34 +87,33 @@ fn run() -> Result<i32, Box<dyn std::error::Error>>
     };
     match cli.command
     {
-        Command::Status { json } => match agentmutex_core::status(&settings)?
+        Command::Status { json, resource } =>
         {
-            Status::Free => println!(
-                "{}",
-                if json
-                {
-                    "{\"status\":\"FREE\"}"
-                }
-                else
-                {
-                    "FREE"
-                }
-            ),
-            Status::Busy(label) =>
+            let set = Resources::from_list(resource).unwrap_or_default();
+            if json
             {
-                if json
+                let seen = agentmutex_core::observe(&settings)?;
+                let status = match seen.resources.iter().find(|r| set == r.resource.into())
                 {
-                    println!(
-                        "{}",
-                        serde_json::json!({"status":"BUSY", "holder": serde_json::from_str::<serde_json::Value>(&label).unwrap_or(serde_json::Value::String(label))})
-                    );
+                    Some(one) => &one.status,
+                    None => &seen.status,
+                };
+                let mut value = state_json(status);
+                for one in &seen.resources
+                {
+                    value["resources"][one.resource.name()] = state_json(&one.status);
                 }
-                else
+                println!("{value}");
+            }
+            else
+            {
+                match agentmutex_core::status_resources(&settings, set)?
                 {
-                    println!("BUSY {label}");
+                    Status::Free => println!("FREE"),
+                    Status::Busy(label) => println!("BUSY {label}"),
                 }
             }
-        },
+        }
         Command::Queue { json } =>
         {
             let entries = agentmutex_core::queue(&settings)?;
@@ -116,6 +132,7 @@ fn run() -> Result<i32, Box<dyn std::error::Error>>
         Command::Run {
             owner,
             wait,
+            resource,
             command,
         } =>
         {
@@ -124,11 +141,22 @@ fn run() -> Result<i32, Box<dyn std::error::Error>>
                 eprintln!("owner must not be blank");
                 return Ok(2);
             }
-            match agentmutex_core::acquire(&settings, &owner, Duration::from_secs(wait))?
+            let set = Resources::from_list(resource).unwrap_or_default();
+            match agentmutex_core::acquire_resources(
+                &settings,
+                &owner,
+                Duration::from_secs(wait),
+                set,
+            )?
             {
                 Acquire::Busy(holder) =>
                 {
-                    eprintln!("busy after {wait} s. {holder}");
+                    let what = match set.iter().next()
+                    {
+                        Some(one) if !set.is_all() => format!("{} ", one.name()),
+                        _ => String::new(),
+                    };
+                    eprintln!("{what}busy after {wait} s. {holder}");
                     return Ok(75);
                 }
                 Acquire::Cancelled => unreachable!(),

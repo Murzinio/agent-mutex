@@ -49,6 +49,7 @@ Do not take the lock while installing and do not edit or delete gpu-focus.lock.
 Use the shared PowerShell 7 mutex at C:\tools\agent-mutex\Invoke-AgentMutex.ps1 for every game launch, GPU test (including WARP), GPU capture or replay, and foreground-window or input test. Assign the helper path to $mutex, then run:
   & $mutex -Owner 'project / test' -WaitSeconds 600 -Run { ... }
 Inside the block: check for existing test processes, run the test synchronously, wait for every child process, and finish cleanup before the block returns. Keep the whole operation in one PowerShell invocation and never acquire the lock recursively.
+The default takes the whole PC; keep it for benchmarks, timing-sensitive and in-game tests, and when unsure. Add -Resource gpu only for offscreen work (training, compute, headless rendering), or -Resource focus only for UI automation that barely uses the GPU.
 Keep builds, CPU-only checks, log analysis and reporting outside the lock, and release immediately after the test and cleanup, including between separate runs. Never hold it across idle sessions or waits for approval, readiness or retries.
 If acquisition times out, keep the test pending, do independent work, and retry with bounded waits until the lock is available. Never bypass the lock, never delete, rename or edit gpu-focus.lock, and never record a failure just because the lock was busy.
 Keep owner labels short and free of secrets. Give your workers and subagents this same rule.
@@ -64,7 +65,7 @@ For Claude Code, Codex, Gemini CLI and similar tools, the instructions file is t
 </picture>
 
 - Agents and people share one FIFO queue; a timed-out or cancelled waiter leaves it. The queue lives in the current Windows user account’s `%LOCALAPPDATA%`, so participants in different accounts are not queued together.
-- One holder has the exclusive lease. Release admits the next ticket.
+- A request takes the whole PC by default, so one holder has it; see [Choosing resources](#choosing-resources). Release admits the next ticket.
 - The lease ends when the block returns or Windows closes the handle after a crash.
 - Keep game, GPU, capture and window-focus tests inside; builds, CPU-only work and analysis stay outside.
 - The lock is cooperative: every participant must use it.
@@ -109,6 +110,26 @@ $mutex = 'C:\tools\agent-mutex\Invoke-AgentMutex.ps1'
 ```
 
 If the wait times out, keep the test pending and retry. Never bypass the lock. Windows releases the handle if the holder exits; do not delete the lock file.
+
+## Choosing resources
+
+A request takes the whole PC unless it names `gpu`, `focus` or both. One task can hold the GPU while another holds window focus.
+
+| Work | Take |
+| --- | --- |
+| Benchmarks, timing-sensitive and in-game tests | both (default) |
+| Offscreen work: training, compute, headless rendering | `gpu` |
+| UI automation that barely uses the GPU | `focus` |
+| Unsure | both |
+
+```powershell
+& $mutex -Owner 'project / train' -Resource gpu -WaitSeconds 600 -Run { ... }
+& $mutex -Status -Resource focus
+.\agentmutex.exe run --owner 'project / ui test' --resource focus --wait 600 -- pwsh -NoProfile -File ui-test.ps1
+.\agentmutex.exe status --resource gpu
+```
+
+Waiters still go in arrival order: a later request passes an earlier one only if they share no resource. Clients older than this feature always take the whole PC and stay mutually exclusive with everything.
 
 ## Build from source
 

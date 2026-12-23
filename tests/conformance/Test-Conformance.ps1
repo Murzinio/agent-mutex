@@ -19,11 +19,11 @@ if ($scenario.waiters.Count -ne 4)
     throw 'Invalid FIFO scenario'
 }
 $jobs = [Collections.Generic.List[object]]::new()
-function Start-QueueProbe($name, $limit = 30)
+function Start-QueueProbe($name, $limit = 30, $resource = @('gpu', 'focus'))
 {
-    $job = Start-Job -ArgumentList $tool, $name, $limit, $root -ScriptBlock {
-        param($tool, $name, $limit, $root)
-        & $tool -Owner $name -WaitSeconds $limit -Run {
+    $job = Start-Job -ArgumentList $tool, $name, $limit, $root, $resource -ScriptBlock {
+        param($tool, $name, $limit, $root, $resource)
+        & $tool -Owner $name -WaitSeconds $limit -Resource $resource -Run {
             Add-Content -LiteralPath "$root/order.txt" -Value $name
             Start-Sleep -Milliseconds 150
         }
@@ -154,7 +154,39 @@ try
     {
         throw 'Recovery did not clear label'
     }
-    'PASS: status, FIFO, no jumping, waiter exit, timeout, cancellation, holder crash, recovery'
+    $sets = Get-Content -Raw -LiteralPath "$PSScriptRoot/resources.json" | ConvertFrom-Json
+    Remove-Item -LiteralPath "$root/order.txt"
+    $first = $jobs.Count
+    & $tool -Owner $requests.holder -Resource $sets.holder -Run {
+        foreach ($waiter in $sets.waiters)
+        {
+            Start-QueueProbe $waiter.owner 30 $waiter.resources
+            $admitted = $true
+            try
+            {
+                & $tool -Owner passing -Resource $sets.passing -Run { }
+            }
+            catch
+            {
+                if ($_.Exception.Message -notlike 'Focus busy*')
+                {
+                    throw
+                }
+                $admitted = $false
+            }
+            # Only the first waiter leaves the passing request free to go.
+            if ($admitted -ne ($waiter.owner -eq $sets.waiters[0].owner))
+            {
+                throw "Admission wrong behind $($waiter.owner)"
+            }
+        }
+    }
+    Receive-Job $jobs.GetRange($first, $sets.waiters.Count) -Wait -ErrorAction Stop
+    if (((Get-Content "$root/order.txt") -join ',') -ne ($sets.expected -join ','))
+    {
+        throw 'Resource order failure'
+    }
+    'PASS: status, FIFO, no jumping, waiter exit, timeout, cancellation, holder crash, recovery, resources'
 }
 finally
 {
