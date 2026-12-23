@@ -22,6 +22,7 @@ const base: Snapshot = {
     error: null,
     topmost: false,
     notify: true,
+    version: "0.0.0",
 };
 describe("view", () =>
 {

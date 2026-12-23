@@ -143,6 +143,7 @@ pub struct Snapshot
     pub error: Option<String>,
     pub topmost: bool,
     pub notify: bool,
+    pub version: &'static str,
 }
 impl Engine
 {
@@ -295,6 +296,7 @@ impl Engine
             }),
             topmost,
             notify,
+            version: crate::VERSION,
         })
     }
 }
@@ -338,6 +340,7 @@ mod tests
         let engine = Engine::new(settings.clone());
         let gpu = take("trainer", Resources::GPU);
         let one = engine.snapshot(false, true).unwrap();
+        assert_eq!(one.version, env!("CARGO_PKG_VERSION"));
         assert_eq!(one.status, "busy");
         assert_eq!(one.busy_title(), "GPU in use");
         assert_eq!(one.owners(), "trainer");

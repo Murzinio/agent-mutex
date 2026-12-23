@@ -6,6 +6,7 @@
 - `status --json` also reports each resource.
 - Protocol v1.1, compatible with v1 clients.
 - The window and tray show who holds the GPU and window focus.
+- The window shows the version and a link to GitHub.
 
 ## 1.0.0
 

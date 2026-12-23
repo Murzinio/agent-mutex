@@ -132,6 +132,13 @@ fn resize_to_content(window: tauri::WebviewWindow, height: f64) -> Result<(), St
     }
     Ok(())
 }
+#[tauri::command]
+async fn open_repository() -> Result<(), String>
+{
+    tauri::async_runtime::spawn_blocking(agentmutex_ui::open_repository)
+        .await
+        .map_err(|e| e.to_string())?
+}
 fn exit_and_release(app: &tauri::AppHandle)
 {
     let engine = app.state::<State>().engine.clone();
@@ -266,6 +273,13 @@ fn main()
                 prefs_path,
                 prefs_error: Mutex::new(prefs_error),
             });
+            let version = tauri::menu::MenuItem::with_id(
+                app,
+                "version",
+                format!("AgentMutex {}", agentmutex_ui::VERSION),
+                false,
+                None::<&str>,
+            )?;
             let open =
                 tauri::menu::MenuItem::with_id(app, "open", "Open AgentMutex", true, None::<&str>)?;
             let exit = tauri::menu::MenuItem::with_id(
@@ -275,7 +289,7 @@ fn main()
                 true,
                 None::<&str>,
             )?;
-            let menu = tauri::menu::Menu::with_items(app, &[&open, &exit])?;
+            let menu = tauri::menu::Menu::with_items(app, &[&version, &open, &exit])?;
             tauri::tray::TrayIconBuilder::with_id("tray")
                 .icon(
                     app.default_window_icon()
@@ -386,6 +400,7 @@ fn main()
         release,
         preferences,
         resize_to_content,
+        open_repository,
         fixture_exit
     ]);
     #[cfg(not(debug_assertions))]
@@ -395,7 +410,8 @@ fn main()
         cancel,
         release,
         preferences,
-        resize_to_content
+        resize_to_content,
+        open_repository
     ]);
     builder.run(context).expect("error running AgentMutex");
 }

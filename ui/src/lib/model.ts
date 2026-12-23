@@ -31,6 +31,8 @@ export interface Snapshot
     error: string | null;
     topmost: boolean;
     notify: boolean;
+    /** The app's version; empty until the first snapshot. */
+    version: string;
 }
 export type ViewState = "available" | "busy" | "waiting" | "held";
 export function viewState(s: Snapshot): ViewState

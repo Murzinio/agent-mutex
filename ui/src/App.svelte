@@ -21,6 +21,7 @@ let snapshot = $state<Snapshot>({
     error: null,
     topmost: false,
     notify: true,
+    version: "",
 });
 let now = $state(Date.now());
 let error = $state("");
@@ -134,6 +135,18 @@ async function act()
         pending = false;
     }
 }
+async function openRepository()
+{
+    error = "";
+    try
+    {
+        await command("open_repository");
+    }
+    catch (e)
+    {
+        error = String(e);
+    }
+}
 async function toggle(topmost: boolean, notify: boolean)
 {
     snapshot = { ...snapshot, topmost, notify };
@@ -156,6 +169,7 @@ async function toggle(topmost: boolean, notify: boolean)
  <Toggle label="Always on top" checked={snapshot.topmost} change={(checked)=>toggle(checked,snapshot.notify)}/>
  <Toggle label="Notify when granted" checked={snapshot.notify} change={(checked)=>toggle(snapshot.topmost,checked)}/>
  <p class="hint">Close to hide in the tray. This keeps your lock.</p>
+ <footer class="hint">{#if snapshot.version}v{snapshot.version} · {/if}<button class="link" aria-label="AgentMutex on GitHub (opens in your browser)" onclick={openRepository}>GitHub</button></footer>
 </main>
 
 

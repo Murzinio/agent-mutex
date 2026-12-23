@@ -56,6 +56,7 @@ function mockSnapshot(): Snapshot
             : null,
         topmost: false,
         notify: true,
+        version: "0.0.0-mock",
     };
     // Resource states: gpu-only, focus-only, split, mixed.
     const gpu: Holder = {
