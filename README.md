@@ -10,9 +10,9 @@
 AgentMutex coordinates cooperating Windows tasks that need exclusive access to the desktop and GPU. It cannot stop applications that ignore the lock. Linux support is planned; see [the rewrite plan](docs/REWRITE-PLAN.md).
 
 <p align="center">
-  <img alt="AgentMutex window while another task holds the lock" src="docs/images/window-in-use.png" width="260">
+  <img alt="AgentMutex window while one task holds the GPU, another holds window focus, and two requests wait" src="docs/images/window-in-use.png" width="260">
   &nbsp;
-  <img alt="AgentMutex window while your own request waits in the queue" src="docs/images/window-waiting.png" width="260">
+  <img alt="AgentMutex window while your own request waits in the queue behind them" src="docs/images/window-waiting.png" width="260">
 </p>
 
 ## Use cases
