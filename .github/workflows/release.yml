@@ -43,7 +43,9 @@ jobs:
         working-directory: ui
       - run: npm run build
         working-directory: ui
-      - run: cargo fmt --all -- --check
+      - run: rustup toolchain install nightly-2026-12-01 --profile minimal --component rustfmt
+      - run: Install-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -Scope CurrentUser -Force
+      - run: pwsh -NoProfile -File scripts/Format.ps1 -Check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
       - run: pwsh -NoProfile -File tests/conformance/Test-Conformance.ps1
