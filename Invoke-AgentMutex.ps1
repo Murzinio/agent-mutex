@@ -15,8 +15,8 @@ $ErrorActionPreference = 'Stop'
 $lockPath = Join-Path $PSScriptRoot 'gpu-focus.lock'
 $queuePath = Join-Path $env:LOCALAPPDATA 'AgentMutex\queue'
 [void][IO.Directory]::CreateDirectory($queuePath)
-$want = @('gpu', 'focus' | Where-Object { !$Resource -or $Resource -contains $_ })
-$whole = $want.Count -eq 2
+$agentMutexWant = @('gpu', 'focus' | Where-Object { !$Resource -or $Resource -contains $_ })
+$agentMutexWhole = $agentMutexWant.Count -eq 2
 
 function Read-LockLabel($path)
 {
@@ -32,7 +32,7 @@ function Read-LockLabel($path)
 }
 
 # Null on a sharing violation.
-function Open-Shared($path, $mode, $access, $share)
+function Open-AgentMutexShared($path, $mode, $access, $share)
 {
     try
     {
@@ -48,13 +48,13 @@ function Open-Shared($path, $mode, $access, $share)
 }
 
 # Whether someone holds write access. Creates and changes nothing.
-function Test-Held($path)
+function Test-AgentMutexHeld($path)
 {
     if (![IO.File]::Exists($path))
     {
         return $false
     }
-    $probe = Open-Shared $path 'Open' 'Read' 'Read'
+    $probe = Open-AgentMutexShared $path 'Open' 'Read' 'Read'
     if ($probe)
     {
         $probe.Dispose()
@@ -63,7 +63,7 @@ function Test-Held($path)
 }
 
 # Anything but a list of known names conflicts with everything.
-function Test-Conflict($entry)
+function Test-AgentMutexConflict($entry)
 {
     $theirs = $entry.resources
     if ($theirs -isnot [array] -or !$theirs.Count -or
@@ -71,18 +71,18 @@ function Test-Conflict($entry)
     {
         return $true
     }
-    [bool]@($theirs | Where-Object { $_ -in $want }).Count
+    [bool]@($theirs | Where-Object { $_ -in $agentMutexWant }).Count
 }
 
-function Get-Holder($ahead)
+function Get-AgentMutexHolder($ahead)
 {
-    $paths = if (Test-Held $lockPath)
+    $paths = if (Test-AgentMutexHeld $lockPath)
     {
         $lockPath
     }
     else
     {
-        $want | ForEach-Object { "$lockPath.$_" } | Where-Object { Test-Held $_ }
+        $agentMutexWant | ForEach-Object { "$lockPath.$_" } | Where-Object { Test-AgentMutexHeld $_ }
     }
     $labels = @(foreach ($path in $paths)
         {
@@ -111,13 +111,13 @@ function Get-Holder($ahead)
 }
 
 # Returns the handles to hold, the labelled one first, or nothing when busy.
-function Open-Lease
+function Open-AgentMutexLease
 {
-    if ($whole)
+    if ($agentMutexWhole)
     {
-        return Open-Shared $lockPath 'OpenOrCreate' 'ReadWrite' 'Read'
+        return Open-AgentMutexShared $lockPath 'OpenOrCreate' 'ReadWrite' 'Read'
     }
-    $own = Open-Shared "$lockPath.$($want[0])" 'OpenOrCreate' 'ReadWrite' 'Read'
+    $own = Open-AgentMutexShared "$lockPath.$($agentMutexWant[0])" 'OpenOrCreate' 'ReadWrite' 'Read'
     if (!$own)
     {
         return
@@ -126,7 +126,7 @@ function Open-Lease
     try
     {
         # Nobody else has the lock file open, so any label in it is stale.
-        $stale = Open-Shared $lockPath 'OpenOrCreate' 'ReadWrite' 'None'
+        $stale = Open-AgentMutexShared $lockPath 'OpenOrCreate' 'ReadWrite' 'None'
         if ($stale)
         {
             try
@@ -138,7 +138,7 @@ function Open-Lease
                 $stale.Dispose()
             }
         }
-        $shared = Open-Shared $lockPath 'OpenOrCreate' 'Read' 'Read'
+        $shared = Open-AgentMutexShared $lockPath 'OpenOrCreate' 'Read' 'Read'
     }
     finally
     {
@@ -216,7 +216,7 @@ function Enter-TestLease([string]$mode)
                         {
                             break
                         }
-                        if (Test-Conflict $entry)
+                        if (Test-AgentMutexConflict $entry)
                         {
                             $entry; break
                         }
@@ -224,11 +224,11 @@ function Enter-TestLease([string]$mode)
                 $expired = $ticket -and !$OnWait -and $clock.Elapsed.TotalSeconds -ge $WaitSeconds
                 if ($mode -eq 'Status')
                 {
-                    $free = !$ahead -and !(Test-Held $lockPath) -and
-                    !@($want | Where-Object { Test-Held "$lockPath.$_" }).Count
-                    if ($free -and $whole)
+                    $free = !$ahead -and !(Test-AgentMutexHeld $lockPath) -and
+                    !@($agentMutexWant | Where-Object { Test-AgentMutexHeld "$lockPath.$_" }).Count
+                    if ($free -and $agentMutexWhole)
                     {
-                        $probe = Open-Lease
+                        $probe = Open-AgentMutexLease
                         if ($probe)
                         {
                             $probe.Dispose()
@@ -239,17 +239,17 @@ function Enter-TestLease([string]$mode)
                     {
                         return 'FREE'
                     }
-                    return "BUSY $(Get-Holder $ahead)"
+                    return "BUSY $(Get-AgentMutexHolder $ahead)"
                 }
                 if (!$ahead -and !$expired)
                 {
-                    $lease = @(Open-Lease)
+                    $lease = @(Open-AgentMutexLease)
                     if ($lease.Count)
                     {
                         $description = [ordered]@{owner = $Owner; pid = $PID; startedUtc = [DateTime]::UtcNow.ToString('o') }
-                        if (!$whole)
+                        if (!$agentMutexWhole)
                         {
-                            $description.resources = $want
+                            $description.resources = $agentMutexWant
                         }
                         $bytes = [Text.Encoding]::UTF8.GetBytes(($description | ConvertTo-Json -Compress))
                         $lease[0].SetLength(0)
@@ -261,11 +261,11 @@ function Enter-TestLease([string]$mode)
                 }
                 if (!$OnWait -and ($expired -or !$WaitSeconds))
                 {
-                    $what = if ($whole)
+                    $what = if ($agentMutexWhole)
                     {
                         'GPU/focus'
                     }
-                    elseif ($want[0] -eq 'gpu')
+                    elseif ($agentMutexWant[0] -eq 'gpu')
                     {
                         'GPU'
                     }
@@ -273,7 +273,7 @@ function Enter-TestLease([string]$mode)
                     {
                         'Focus'
                     }
-                    throw "$what busy after $WaitSeconds s. $(Get-Holder $ahead)"
+                    throw "$what busy after $WaitSeconds s. $(Get-AgentMutexHolder $ahead)"
                 }
                 if (!$ticket)
                 {
@@ -289,9 +289,9 @@ function Enter-TestLease([string]$mode)
                     $path = Join-Path $queuePath ('{0:D12}-{1}.wait' -f $seq, $id)
                     $ticket = [IO.File]::Open($path, 'CreateNew', 'ReadWrite', 'Read')
                     $entry = [ordered]@{id = $id; seq = $seq; owner = $Owner; pid = $PID; queuedUtc = [datetime]::UtcNow.ToString('o') }
-                    if (!$whole)
+                    if (!$agentMutexWhole)
                     {
-                        $entry.resources = $want
+                        $entry.resources = $agentMutexWant
                     }
                     $bytes = [Text.Encoding]::UTF8.GetBytes(($entry | ConvertTo-Json -Compress))
                     $ticket.Write($bytes, 0, $bytes.Length)

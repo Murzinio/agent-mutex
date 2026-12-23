@@ -35,6 +35,14 @@ function Start-QueueProbe($name, $limit = 30)
 }
 try
 {
+    # The helper's own variables must not shadow the caller's inside the block.
+    $want = 'mine'; $whole = 'also mine'
+    & $tool -Owner scope -Resource gpu -Run {
+        if ($want -ne 'mine' -or $whole -ne 'also mine')
+        {
+            throw "Shadowed caller variables: $want $whole"
+        }
+    }
     & $tool -Owner holder -Run {
         Start-QueueProbe first
         Start-QueueProbe crash
